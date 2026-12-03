@@ -1,0 +1,29 @@
+# Project documentation
+
+This directory contains the authoritative design, implementation, security,
+and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
+
+## Authoritative documents
+
+- [Detailed design](DDD_ESP32-C6_VRF_Multi-Zone_Bridge.md) — system
+  architecture, multi-zone data model, CCM discovery, protocol exposure, and
+  safety invariants.
+- [Implementation plan](IMPLEMENTATION_PLAN.md) — phased delivery plan,
+  verification gates, and acceptance criteria.
+- [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,
+  status, diagnostics, and recovery interaction design.
+- [Recovery and rollback](RECOVERY_AND_ROLLBACK.md) — verified image
+  checksums and guarded restoration procedure.
+- [Security hardening TODO](SECURITY_HARDENING_TODO.md) — deferred production
+  trust and key-management work.
+- [Upstream provenance](UPSTREAM.md) — vendor source and firmware origins.
+
+## Historical input
+
+The [original thermostat and Zigbee gateway DDD](archive/DDD_ESP32-C6_VRF_Smart_Thermostat_Zigbee_Gateway_original.md)
+is retained as non-authoritative design input. It contains superseded
+single-zone, ESP-NOW, concurrency, and protocol assumptions. Do not implement
+from the archived document.
+
+The former `DDD_ESP32-C6_VRF_Tuya_Zigbee_Thermostat_Proxy.md` is superseded by
+the canonical multi-zone DDD above.

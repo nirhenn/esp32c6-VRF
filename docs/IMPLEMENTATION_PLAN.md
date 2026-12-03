@@ -1,0 +1,136 @@
+# Implementation plan
+
+This plan is governed by the invariants and acceptance criteria in
+[the canonical DDD](DDD_ESP32-C6_VRF_Multi-Zone_Bridge.md). A phase does not
+advance until its gate passes. Failures and evidence are recorded before the
+design is changed.
+
+## Phase 0 — repository, design baseline, and recovery safety
+
+Status: **complete (2026-12-03)**
+
+Deliverables:
+
+- Establish the source baseline on public GitHub `nirhenn/esp32c6-VRF`.
+- Store all authoritative designs under `docs/` and mark historical input.
+- Verify exact-board and generic-vendor recovery artifacts without flashing.
+- Verify the connected board's security/eFuse state read-only.
+- Build the unmodified baseline and exclude secrets/generated artifacts.
+
+Recorded evidence:
+
+- Full 16 MB backup: 16,777,216 bytes, SHA-256
+  `e8ce1a7173f743632b96d776b52a9fd500d6f8c2ec1130eedaa33bf65e344bf1`.
+- Active factory application: 6,291,456 bytes, SHA-256
+  `6cede8dd1f735d1b7111ae8d9be8ba7d7630fb2b7f16f358caf4c34b729b5bf6`.
+- Generic vendor image: 15,859,712 bytes, SHA-256
+  `1dd2be304bec964831eec8484c67c97d7b56934343defc4ebcab63ed84d32c33`.
+- All shell scripts passed `sh -n` syntax checks.
+- Restore script requires an existing serial port plus the exact phrase
+  `RESTORE_BOARD_BACKUP` and verifies the image checksum before writing.
+- Read-only eFuse inspection: block 0 is `HMAC_UP` and unreadable; Secure Boot
+  and flash encryption are disabled; ROM and USB download modes remain enabled.
+- ESP-IDF 5.5.3 baseline build passed. Application size is `0x193b00`; each
+  5 MB OTA slot has `0x36c500` bytes (68%) free.
+- No flash write, restore, or eFuse write was performed in Phase 0.
+
+Gate: repository and remote verification, documentation link checking, staged
+secret/large-file scan, and both Phase 0 commits pushed to `origin/main`.
+
+## Phase 1 — profiles, toolchains, and resource baseline
+
+1. Pin ESP-IDF 5.5.6, ESP Zigbee SDK 2.1.0, ESP-Matter release/v1.5, and a
+   tested Espressif HomeKit SDK release/v5.x commit.
+2. Add `zigbee-matter`, `zigbee-hap`, and `zigbee-probe` build profiles without
+   placing credentials or setup codes in defaults.
+3. Validate Matter's recommended IDF version against 5.5.6 before integration.
+4. Replace demo assets with a minimal production UI shell and instrument free/
+   minimum heap, largest block, task stacks, reset reason, and watchdogs.
+
+Gate: all profiles build reproducibly; baseline display/touch/Wi-Fi behavior is
+unchanged; measured memory budgets leave documented margins.
+
+## Phase 2 — independent protocol probes
+
+1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
+2. Record interview data, clusters, endpoint presentation, writes, and reports.
+3. Prove whether six standard thermostat endpoints appear independently.
+4. Build isolated HAP and Matter bridge probes with simulated six-zone state.
+5. Verify iPhone plus Apple TV behavior for HAP and Matter independently.
+
+Gate: reproducible command and report paths exist for each protocol. Tuya
+`0xEF00` or product mappings are added only from captured evidence.
+
+## Phase 3 — bounded multi-zone state core
+
+1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
+2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
+   and protocol endpoint/accessory assignments in encrypted NVS.
+3. Implement immutable snapshots, freshness rules, requested-command state,
+   a bounded command queue, per-zone coalescing, and fair scheduling.
+4. Provide deterministic simulators for 0, 1, 6, 8, 9, and 64 CCM slots.
+
+Gate: host tests prove identity stability, fair routing, offline retention,
+capacity enforcement, and requested/confirmed separation.
+
+## Phase 4 — CCM discovery and mock integration
+
+1. Implement explicit, rate-limited local-subnet discovery plus manual fallback.
+2. Implement bounded `/status.xml` parsing for `p00` through `p63`.
+3. Require two consistent reads before adding a new unit.
+4. Implement the single serialized CCM worker and separate read/write mappings.
+5. Exercise malformed XML, oversize/truncated data, delay, disconnect, bad
+   enums, missing units, ambiguous completion, and reconnect behavior.
+
+Gate: repeatable mock read/control/confirm cycles have no overlap, leak, unsafe
+parsing, wrong-zone routing, or unbounded allocation.
+
+## Phase 5 — production UI and setup
+
+1. Implement the profile-aware onboarding flows and Setup Hub.
+2. Implement controller discovery, zone review, names, rooms, eight-zone
+   selection, missing-unit handling, and endpoint-change consequences.
+3. Implement paged 2×2 dashboard, zone controls, pending/confirmed/stale/offline
+   states, pairing screens, diagnostics, and AMOLED glance mode.
+4. Connect UI actions only through typed queues and update only changed widgets.
+
+Gate: every acceptance task in `UI_UX_DESIGN.md` passes with simulated faults,
+without blocking LVGL or exhausting heap.
+
+## Phase 6 — Zigbee and native ecosystem integration
+
+1. Route Zigbee endpoints 10–17 to stable zones and report confirmed state.
+2. In `zigbee-matter`, expose a Matter aggregator and stable bridged thermostat
+   endpoints after commissioning and BLE memory release.
+3. In `zigbee-hap`, expose one stable bridged HAP accessory per zone after Wi-Fi
+   and zone configuration.
+4. Implement independent reset scopes and prohibit cross-profile OTA.
+
+Gate: six zones remain independently controllable through the selected native
+ecosystem and Zemismart while local UI and confirmed CCM state converge.
+
+## Phase 7 — live CCM validation
+
+1. Capture sanitized live status vectors and establish occupied-slot sentinels.
+2. Validate each status nibble and command code against the ELVCCI-015.
+3. Validate discovery, DHCP changes, six-zone control, offline/return behavior,
+   timing, rate limits, and recovery from CCM restart.
+4. Freeze protocol maps as tests and update only evidence-backed documentation.
+
+Gate: all six installed units are discovered automatically and survive mixed
+local/remote control without wrong-zone commands or optimistic reporting.
+
+## Phase 8 — release hardening
+
+1. Define signed HTTPS OTA transport and exercise valid, invalid, interrupted,
+   rollback, and version-policy cases.
+2. Run parser fuzzing, malformed-input, credential-redaction, dependency, and
+   protocol reset tests.
+3. Run a 72-hour eight-zone mixed-load soak with radio and network fault
+   injection while monitoring heap, stack, watchdog, and task progress.
+4. Complete field commissioning, recovery, compatibility, and diagnostics docs.
+5. Keep Secure Boot/full flash encryption deferred until the production key and
+   recovery requirements in `SECURITY_HARDENING_TODO.md` are approved.
+
+Gate: canonical DDD acceptance criteria pass and every residual risk has an
+owner, severity, evidence, and disposition.
