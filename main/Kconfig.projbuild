@@ -1,0 +1,37 @@
+menu "Application Wi-Fi configuration"
+
+config APP_RELEASE_BUILD
+    bool "Release build (reject embedded developer credentials)"
+    default y
+    help
+        Keep enabled for deployable firmware. Disable only for local development
+        when credentials must be compiled into an ignored sdkconfig.
+
+config APP_WIFI_DEV_SSID
+    string "Developer Wi-Fi SSID"
+    depends on !APP_RELEASE_BUILD
+    default ""
+    help
+        Optional local development network. Leave blank to use touchscreen
+        provisioning. This value is stored only in the ignored sdkconfig file.
+
+config APP_WIFI_DEV_PASSWORD
+    string "Developer Wi-Fi password"
+    depends on !APP_RELEASE_BUILD
+    default ""
+    help
+        Password for the optional developer network. Do not commit sdkconfig.
+
+config APP_WIFI_HOSTNAME
+    string "Network hostname"
+    default "esp32c6"
+    help
+        Hostname advertised to the DHCP server for the Wi-Fi station. Keep it
+        to 32 characters or fewer and use only letters, digits, and hyphens.
+
+config APP_WIFI_MAXIMUM_RETRY
+    int "Maximum connection retries"
+    range 0 100
+    default 10
+
+endmenu
