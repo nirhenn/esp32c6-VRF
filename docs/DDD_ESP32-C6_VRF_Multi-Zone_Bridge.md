@@ -242,10 +242,10 @@ Home, and a 2026-12-04 field observation found two nearby temperature
 accessories while the M6 was connected. They remained visible with the
 ESP32-C6 powered off and could not be paired individually, excluding this
 firmware as their live source. Any M6 path is not a supported product
-integration and may be investigated only to identify and isolate duplicates.
-Acceptance requires commissioning this ESP32-C6 directly, verifying its
-Matter node and six bridged zones in Apple Home, and proving operation without
-relying on an M6-provided Matter bridge.
+integration, and investigation of the unidentified accessories is out of
+scope. Acceptance requires commissioning this ESP32-C6 directly, verifying
+its Matter node and six bridged zones in Apple Home, and proving operation
+without relying on an M6-provided Matter bridge.
 
 Matter owns Wi-Fi commissioning through BLE and QR/manual setup codes. Setup
 codes are per device, shown only during commissioning, and excluded from logs

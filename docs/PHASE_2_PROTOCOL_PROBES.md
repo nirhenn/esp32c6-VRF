@@ -59,23 +59,11 @@ not commissioned individually, cached discovery candidates, or different
 nearby devices; none of those possibilities is validation evidence for this
 firmware.
 
-Close this observation with a correlated test:
-
-1. record the two Apple Home accessory names, serials, vendor/product IDs, and
-   visible services without publishing setup codes or fabric credentials;
-2. record the M6 subdevice list at the same time;
-3. inspect whether the M6 is already present as a Matter bridge in Apple Home;
-4. temporarily power down or remove one candidate M6 subdevice and confirm
-   which Apple accessory changes availability;
-5. change a known temperature or thermostat state and verify the same value,
-   units, latency, and direction in both Tuya/Smart Life and Apple Home; and
-6. repeat after an M6 reboot to exclude a stale discovery entry.
-
-This observation is diagnostic only. The selected product architecture uses
-native Matter over Wi-Fi from the ESP32-C6 directly to Apple Home; it does not
-use the M6 as a Matter bridge. Correlation is still useful for identifying and
-removing or isolating duplicate accessories. Phase 2 Matter acceptance must
-pass with M6 Matter bridging absent or irrelevant to the commissioned device.
+Investigation of these unidentified accessories was dropped by product
+decision. No removal or reset is required, and they are excluded from Phase 2
+evidence. The selected architecture uses native Matter over Wi-Fi from the
+ESP32-C6 directly to Apple Home; Phase 2 Matter acceptance must pass without
+relying on an M6 Matter bridge.
 
 ## Matter probe
 
