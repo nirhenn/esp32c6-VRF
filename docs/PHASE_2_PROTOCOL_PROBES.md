@@ -153,7 +153,7 @@ Recorded with ESP-IDF v5.5.6 on 2026-12-04:
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x25aa20` | `0x2a55e0` (53%) |
+| `zigbee-matter` | `0x25aae0` | `0x2a5520` (53%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
@@ -161,11 +161,13 @@ components, build trees, `sdkconfig` files, setup data, and controller state
 remain ignored. Compilation completes the software implementation portion of
 issues `#2`–`#4`; it does not close their exact-hardware gates.
 
-The Phase 2 exit build has SHA-256
-`9b6baab8d0ee84372622dd52c3533eecccb54d57e384c7a2548c94623944e8ca`
-and embeds source revision `2373c42`. This checksum identifies the
-pre-validation development image; a later source correction requires a new
-build and checksum.
+The prior image with SHA-256 `9b6baab8…` is rejected: exact-hardware startup
+showed that ESP-Matter v1.5 assumed a legacy `nvs_keys` partition while this
+project uses HMAC-backed NVS. No boot loop occurred and no NVS, eFuse, or
+rollback data was erased. The corrective pinned SDK patch uses the registered
+HMAC security scheme's v2 APIs without disabling encryption or altering the
+partition table. The corrected clean-build checksum is recorded after the
+patch commit.
 
 ## Native Matter exit validation
 

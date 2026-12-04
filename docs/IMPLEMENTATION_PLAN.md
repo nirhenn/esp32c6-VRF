@@ -112,12 +112,17 @@ Current implementation evidence:
   bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
 - The dual-stack Zigbee plus Matter profile builds an aggregator plus six
   persistent dynamic bridged thermostat endpoints. Its application is
-  `0x25aa20` bytes and leaves `0x2a55e0` bytes (53%) free. Matter exclusively
+  `0x25aae0` bytes and leaves `0x2a5520` bytes (53%) free. Matter exclusively
   owns the Wi-Fi lifecycle. It deliberately uses development example DAC and
   commissioning data, so it is not a production image. It now exposes a
   commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
   reset requires a three-second hold and preserves bridge IDs and Zigbee state
   by excluding the bridge and Zigbee reset APIs.
+- The first exact-hardware Matter start exposed ESP-Matter v1.5's assumption
+  that encrypted NVS always uses a legacy `nvs_keys` partition. The project
+  uses HMAC-backed NVS instead. A pinned, reproducible SDK compatibility patch
+  now uses ESP-IDF's registered security-scheme API without disabling
+  encryption, changing the partition table, or writing eFuses on this board.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

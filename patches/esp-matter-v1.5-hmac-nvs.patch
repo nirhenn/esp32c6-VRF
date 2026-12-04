@@ -1,0 +1,28 @@
+diff --git a/components/esp_matter/esp_matter_core.cpp b/components/esp_matter/esp_matter_core.cpp
+index 7b97e2e9..1a99c0e0 100644
+--- a/components/esp_matter/esp_matter_core.cpp
++++ b/components/esp_matter/esp_matter_core.cpp
+@@ -417,12 +417,16 @@ esp_err_t esp_matter_nvs_init()
+ {
+ #ifdef CONFIG_NVS_ENCRYPTION
+     nvs_sec_cfg_t cfg = {};
+-    const esp_partition_t * key_part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS_KEYS, NULL);
+-    VerifyOrReturnError(key_part != NULL, ESP_ERR_NOT_FOUND,
+-                        ESP_LOGE(TAG, "NVS encrypt is enabled, but no nvs_keys partition found"));
+-
+-    VerifyOrReturnError(nvs_flash_read_security_cfg(key_part, &cfg) == ESP_OK, ESP_FAIL,
+-                        ESP_LOGE(TAG, "Failed to read NVS security cfg"));
++    nvs_sec_scheme_t *scheme = nvs_flash_get_default_security_scheme();
++    VerifyOrReturnError(scheme != nullptr, ESP_ERR_INVALID_STATE,
++                        ESP_LOGE(TAG, "No default NVS security scheme is registered"));
++    esp_err_t err = nvs_flash_read_security_cfg_v2(scheme, &cfg);
++    if (err != ESP_OK) {
++        ESP_LOGW(TAG, "NVS security config unavailable; generating it with the registered scheme");
++        err = nvs_flash_generate_keys_v2(scheme, &cfg);
++    }
++    VerifyOrReturnError(err == ESP_OK, err,
++                        ESP_LOGE(TAG, "Failed to obtain NVS security config"));
+-
++
+     return nvs_flash_secure_init_partition(CONFIG_ESP_MATTER_NVS_PART_NAME, &cfg);
+ #else

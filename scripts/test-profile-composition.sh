@@ -46,6 +46,12 @@ require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
 require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
     'Do not call esp_matter_bridge::factory_reset()' \
     "Matter reset must preserve stable bridge endpoint identities"
+require_text "$PROJECT_ROOT/patches/esp-matter-v1.5-hmac-nvs.patch" \
+    'nvs_flash_read_security_cfg_v2(scheme, &cfg)' \
+    "Matter NVS must use the registered HMAC-capable security scheme"
+require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
+    'git -C "$ESP_MATTER_PATH" apply --check "$matter_nvs_patch"' \
+    "Matter SDK compatibility patch must be applied reproducibly"
 require_text "$main_file" 'esp_err_t result = HapProbe_Start();' \
     "HAP profile must start HAP"
 require_text "$main_file" 'return ZigbeeProbe_Start();' \

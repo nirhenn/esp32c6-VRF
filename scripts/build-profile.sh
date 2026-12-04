@@ -25,6 +25,12 @@ case "$PROFILE" in
             exit 1
         fi
         export ESP_MATTER_PATH
+        matter_nvs_patch="$PROJECT_ROOT/patches/esp-matter-v1.5-hmac-nvs.patch"
+        matter_core="$ESP_MATTER_PATH/components/esp_matter/esp_matter_core.cpp"
+        if ! grep -Fq 'nvs_flash_read_security_cfg_v2(scheme, &cfg)' "$matter_core"; then
+            git -C "$ESP_MATTER_PATH" apply --check "$matter_nvs_patch"
+            git -C "$ESP_MATTER_PATH" apply "$matter_nvs_patch"
+        fi
         # shellcheck disable=SC1090
         . "$ESP_MATTER_PATH/export.sh"
         ;;
