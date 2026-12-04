@@ -5,6 +5,9 @@ CONFIG_ZB_ZED=y
 CONFIG_ZB_RADIO_NATIVE=y
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
+# Matter commissioning uses BLE and Wi-Fi station mode; SoftAP is not used.
+# Disabling it saves internal RAM needed by the display and dual radio stacks.
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
 CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=8
 CONFIG_ESP_MATTER_AGGREGATOR_ENDPOINT_COUNT=1
 CONFIG_LWIP_IPV6_AUTOCONFIG=y

@@ -30,6 +30,13 @@ through the registered scheme's v2 APIs; encryption remains enabled and no
 idempotently to the exact pinned SDKs, and composition checks prevent either
 from being omitted.
 
+The pinned CHIP ESP32 station helper also preserves AP/APSTA mode left in
+Wi-Fi NVS by earlier firmware even though this Matter build does not enable a
+SoftAP commissioning path. The same compatibility patch forces station-only
+mode, while the Matter profile disables IDF SoftAP support to reduce internal
+RAM. Commissioning remains Matter-over-BLE followed by Wi-Fi station
+provisioning.
+
 The public Espressif HomeKit SDK does not publish a `release/v5.x` branch or a
 versioned tag. Its README instead specifies ESP-IDF `release/v5.x`. Therefore,
 the repository pins the tested upstream `master` revision above rather than

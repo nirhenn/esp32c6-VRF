@@ -39,3 +39,27 @@ index 0e154e9bdf..529fff5bd9 100644
          err = MapConfigError(esp_err);
          SuccessOrExit(err);
      }
+diff --git a/src/platform/ESP32/ESP32Utils.cpp b/src/platform/ESP32/ESP32Utils.cpp
+index 70a20b98e2..9ca7b6385f 100644
+--- a/src/platform/ESP32/ESP32Utils.cpp
++++ b/src/platform/ESP32/ESP32Utils.cpp
+@@ -114,12 +114,14 @@ CHIP_ERROR ESP32Utils::EnableStationMode(void)
+         return ESP32Utils::MapError(err);
+     }
+-
++
+-    if (curWiFiMode == WIFI_MODE_STA || curWiFiMode == WIFI_MODE_APSTA)
++    if (curWiFiMode == WIFI_MODE_STA)
+     {
+         // Station mode is already enabled.
+         return CHIP_NO_ERROR;
+     }
+-
++
+-    wifi_mode_t destWiFiMode = curWiFiMode == WIFI_MODE_AP ? WIFI_MODE_APSTA : WIFI_MODE_STA;
++    // The ESP32 Matter platform does not enable Wi-Fi AP support. Do not
++    // preserve an AP/APSTA mode left in Wi-Fi NVS by an earlier firmware.
++    wifi_mode_t destWiFiMode = WIFI_MODE_STA;
+-
++
+     ChipLogProgress(DeviceLayer, "Changing ESP WiFi mode: %s -> %s", WiFiModeToStr(curWiFiMode), WiFiModeToStr(destWiFiMode));

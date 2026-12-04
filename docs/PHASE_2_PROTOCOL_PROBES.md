@@ -169,6 +169,11 @@ patches use the registered HMAC security scheme's v2 APIs without disabling
 encryption or altering the partition table. The corrected clean build embeds
 source revision `9ee96bd` and has SHA-256
 `d3cb71b7115b2f458ab3edc92541734e8903c02c0910464139b6cc1362c6747b`.
+That image is also rejected: after storage initialization succeeded, CHIP
+preserved APSTA mode left by earlier firmware, the unused SoftAP exhausted
+internal RAM during beacon allocation, and the device rebooted. The corrected
+profile removes SoftAP support and the pinned CHIP helper forces station-only
+mode before Wi-Fi starts. Matter commissioning remains BLE to Wi-Fi station.
 
 ## Native Matter exit validation
 

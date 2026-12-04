@@ -124,6 +124,11 @@ Current implementation evidence:
   compatibility patches now use ESP-IDF's registered security-scheme API
   without disabling encryption, changing the partition table, or writing
   eFuses on this board.
+- After storage initialization succeeded, exact hardware exposed persisted
+  APSTA mode from earlier firmware. Starting an unused SoftAP exhausted
+  internal RAM and rebooted. The Matter profile now excludes SoftAP and the
+  pinned CHIP station helper discards legacy AP/APSTA state; Matter continues
+  to commission over BLE into Wi-Fi station mode.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

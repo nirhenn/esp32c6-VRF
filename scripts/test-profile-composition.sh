@@ -55,6 +55,12 @@ require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
 require_text "$PROJECT_ROOT/patches/connectedhomeip-esp32-hmac-nvs.patch" \
     'nvs_flash_read_security_cfg_v2(scheme, &cfg)' \
     "CHIP NVS must use the registered HMAC-capable security scheme"
+require_text "$PROJECT_ROOT/patches/connectedhomeip-esp32-hmac-nvs.patch" \
+    'wifi_mode_t destWiFiMode = WIFI_MODE_STA;' \
+    "CHIP must discard legacy AP/APSTA state before Matter startup"
+require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
+    'CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n' \
+    "Matter BLE commissioning profile must exclude unused SoftAP support"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$chip_path" apply --check "$chip_nvs_patch"' \
     "CHIP compatibility patch must be applied reproducibly"
