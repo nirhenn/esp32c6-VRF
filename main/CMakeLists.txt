@@ -4,8 +4,8 @@ set(app_sources
         "production_ui.cpp"
         "simulated_zones.cpp"
         "system_telemetry.cpp"
-        "wifi_manager.cpp"
-        "wifi_ui.cpp")
+        "zigbee_probe.cpp"
+        "zigbee_ui.cpp")
 
 set(app_private_requirements
         app_bsp
@@ -17,17 +17,20 @@ set(app_private_requirements
         esp_system
         app_update
         nvs_flash
-        spiffs)
+        spiffs
+        esp-zigbee-lib
+        esp_coex)
 set(app_private_include_dirs ".")
 
-if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-probe")
-    list(APPEND app_sources "zigbee_probe.cpp" "zigbee_ui.cpp")
-    list(APPEND app_private_requirements esp-zigbee-lib esp_coex)
-elseif("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
+if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
     list(APPEND app_sources "matter_probe.cpp")
 elseif("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-hap")
     list(APPEND app_sources "hap_probe.cpp")
     list(APPEND app_private_requirements esp_hap_core esp_hap_apple_profiles)
+endif()
+
+if(NOT "$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
+    list(APPEND app_sources "wifi_manager.cpp" "wifi_ui.cpp")
 endif()
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")

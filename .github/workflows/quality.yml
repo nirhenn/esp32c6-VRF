@@ -19,5 +19,7 @@ jobs:
         run: ./scripts/repository-preflight.sh
       - name: Shell syntax
         run: ./scripts/check-shell-syntax.sh
+      - name: Firmware profile composition
+        run: ./scripts/test-profile-composition.sh
       - name: Host model tests
         run: ./scripts/test-host.sh

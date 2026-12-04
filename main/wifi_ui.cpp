@@ -1,6 +1,7 @@
 #include "wifi_ui.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,14 @@ WifiNetwork g_selected_network{"", 0, WIFI_AUTH_OPEN};
 std::vector<WifiNetwork> g_visible_networks;
 uint32_t g_last_scan_generation = UINT32_MAX;
 
+void SecureClear(char *value, size_t length)
+{
+    volatile char *cursor = value;
+    while (length-- > 0) {
+        *cursor++ = '\0';
+    }
+}
+
 const char *AuthModeLabel(wifi_auth_mode_t mode)
 {
     switch (mode) {
@@ -33,6 +42,13 @@ const char *AuthModeLabel(wifi_auth_mode_t mode)
 
 void ClosePasswordPanel()
 {
+    if (g_password_textarea != nullptr) {
+        const char *password = lv_textarea_get_text(g_password_textarea);
+        if (password != nullptr) {
+            SecureClear(const_cast<char *>(password), std::strlen(password));
+        }
+        lv_textarea_set_text(g_password_textarea, "");
+    }
     if (g_password_panel != nullptr) {
         lv_obj_delete(g_password_panel);
         g_password_panel = nullptr;
@@ -118,9 +134,11 @@ void RefreshNetworkList(const WifiSnapshot &snapshot)
                 lv_obj_add_event_cb(
                     connect,
                     [](lv_event_t *) {
+                        std::string password =
+                            lv_textarea_get_text(g_password_textarea);
                         WifiManager::Instance().Connect(
-                            g_selected_network,
-                            lv_textarea_get_text(g_password_textarea));
+                            g_selected_network, password);
+                        SecureClear(password.data(), password.size());
                         ClosePasswordPanel();
                     },
                     LV_EVENT_CLICKED, nullptr);

@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_zigbee.h"
 #include "ezbee/zha.h"
+#include "freertos/event_groups.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -45,6 +46,9 @@ std::atomic<ZigbeeProbeState> g_state{ZigbeeProbeState::kStarting};
 std::atomic<uint8_t> g_channel{0};
 std::atomic<uint16_t> g_pan_id{0xFFFF};
 std::atomic<uint16_t> g_short_address{0xFFFF};
+EventGroupHandle_t g_start_events = nullptr;
+constexpr EventBits_t kStartReady = BIT0;
+constexpr EventBits_t kStartFailed = BIT1;
 
 esp_zigbee_config_t MakeStackConfig()
 {
@@ -378,7 +382,9 @@ void ZigbeeMainTask(void *)
     ESP_ERROR_CHECK(RegisterDevice());
     ESP_ERROR_CHECK(esp_zigbee_start(false));
     ESP_LOGI(kTag, "PHASE2_ZB_READY role=zed sleepy=false endpoints=10-15");
+    xEventGroupSetBits(g_start_events, kStartReady);
     esp_zigbee_launch_mainloop();
+    xEventGroupSetBits(g_start_events, kStartFailed);
     esp_zigbee_deinit();
     g_started.store(false);
     vTaskDelete(nullptr);
@@ -459,6 +465,15 @@ esp_err_t ZigbeeProbe_Start()
     if (g_started.exchange(true)) {
         return ESP_ERR_INVALID_STATE;
     }
+    if (g_start_events == nullptr) {
+        g_start_events = xEventGroupCreate();
+        if (g_start_events == nullptr) {
+            g_started.store(false);
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    xEventGroupClearBits(g_start_events, kStartReady | kStartFailed);
+
     TaskHandle_t main_task = nullptr;
     TaskHandle_t retry_task = nullptr;
     TaskHandle_t report_task = nullptr;
@@ -485,7 +500,13 @@ esp_err_t ZigbeeProbe_Start()
         g_started.store(false);
         return ESP_ERR_NO_MEM;
     }
-    return ESP_OK;
+    const EventBits_t result = xEventGroupWaitBits(
+        g_start_events, kStartReady | kStartFailed, pdTRUE, pdFALSE,
+        pdMS_TO_TICKS(30000));
+    if ((result & kStartReady) != 0) {
+        return ESP_OK;
+    }
+    return (result & kStartFailed) != 0 ? ESP_FAIL : ESP_ERR_TIMEOUT;
 }
 
 esp_err_t ZigbeeProbe_RequestSteering()

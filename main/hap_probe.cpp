@@ -7,6 +7,7 @@
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
 #include "freertos/task.h"
 #include "hap.h"
 #include "hap_apple_chars.h"
@@ -26,6 +27,14 @@ struct HapZoneContext {
 };
 
 std::array<HapZoneContext, kPhase2ZoneCount> g_zones = {};
+EventGroupHandle_t g_start_events = nullptr;
+constexpr EventBits_t kStartReady = BIT0;
+constexpr EventBits_t kStartFailed = BIT1;
+
+void FailStart()
+{
+    xEventGroupSetBits(g_start_events, kStartFailed);
+}
 
 bool ValidSetupCode(const char *code)
 {
@@ -155,6 +164,7 @@ void HapTask(void *)
     if (hap_set_setup_id(CONFIG_APP_HAP_SETUP_ID) != HAP_SUCCESS ||
         hap_init(HAP_TRANSPORT_WIFI) != HAP_SUCCESS) {
         ESP_LOGE(kTag, "HAP initialization failed");
+        FailStart();
         vTaskDelete(nullptr);
         return;
     }
@@ -173,6 +183,7 @@ void HapTask(void *)
     hap_acc_t *bridge = hap_acc_create(&bridge_config);
     if (bridge == nullptr) {
         ESP_LOGE(kTag, "Failed to create HAP bridge");
+        FailStart();
         vTaskDelete(nullptr);
         return;
     }
@@ -182,6 +193,7 @@ void HapTask(void *)
         hap_acc_add_wifi_transport_service(bridge, 0) != ESP_OK) {
         ESP_LOGE(kTag, "Failed to configure HAP bridge services");
         hap_delete_all_accessories();
+        FailStart();
         vTaskDelete(nullptr);
         return;
     }
@@ -193,6 +205,7 @@ void HapTask(void *)
             ESP_LOGE(kTag, "Missing simulated zone %u",
                      static_cast<unsigned>(index + 1));
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -219,6 +232,7 @@ void HapTask(void *)
             ESP_LOGE(kTag, "Failed to create HAP zone %u",
                      static_cast<unsigned>(index + 1));
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -230,6 +244,7 @@ void HapTask(void *)
                      static_cast<unsigned>(index + 1));
             hap_acc_delete(accessory);
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -240,6 +255,7 @@ void HapTask(void *)
             hap_serv_delete(service);
             hap_acc_delete(accessory);
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -250,6 +266,7 @@ void HapTask(void *)
             hap_serv_delete(service);
             hap_acc_delete(accessory);
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -259,6 +276,7 @@ void HapTask(void *)
             hap_serv_delete(service);
             hap_acc_delete(accessory);
             hap_delete_all_accessories();
+            FailStart();
             vTaskDelete(nullptr);
             return;
         }
@@ -274,8 +292,10 @@ void HapTask(void *)
     const int result = hap_start();
     if (result == HAP_SUCCESS) {
         ESP_LOGI(kTag, "PHASE2_HAP_READY zones=6 result=%d", result);
+        xEventGroupSetBits(g_start_events, kStartReady);
     } else {
         ESP_LOGE(kTag, "PHASE2_HAP_START_FAILED result=%d", result);
+        FailStart();
     }
     vTaskDelete(nullptr);
 }
@@ -291,7 +311,21 @@ esp_err_t HapProbe_Start()
                  "only in the ignored profile sdkconfig");
         return ESP_ERR_INVALID_STATE;
     }
-    return xTaskCreate(HapTask, "hap_probe", 6144, nullptr, 3, nullptr) == pdPASS
-               ? ESP_OK
-               : ESP_ERR_NO_MEM;
+    if (g_start_events == nullptr) {
+        g_start_events = xEventGroupCreate();
+        if (g_start_events == nullptr) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    xEventGroupClearBits(g_start_events, kStartReady | kStartFailed);
+    if (xTaskCreate(HapTask, "hap_probe", 6144, nullptr, 3, nullptr) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    const EventBits_t result = xEventGroupWaitBits(
+        g_start_events, kStartReady | kStartFailed, pdTRUE, pdFALSE,
+        pdMS_TO_TICKS(30000));
+    if ((result & kStartReady) != 0) {
+        return ESP_OK;
+    }
+    return (result & kStartFailed) != 0 ? ESP_FAIL : ESP_ERR_TIMEOUT;
 }

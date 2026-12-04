@@ -103,19 +103,24 @@ Current implementation evidence:
 
 - The real ESP Zigbee SDK 2.1.0 stack builds for ESP32-C6 with six thermostat
   endpoints (10–15), bounded writes, join/reset UI, structured write/join/report
-  logs, and deterministic simulated zone state. The application is `0x1a2e50`
-  bytes and leaves `0x35d1b0` bytes (67%) free in each 5 MiB OTA slot.
-- The isolated Matter profile builds an aggregator plus six persistent dynamic
-  bridged thermostat endpoints. Its application is `0x2231c0` bytes and leaves
-  `0x2dce40` bytes (57%) free. It deliberately uses development example DAC
-  and commissioning data, so it is not a production image.
-- The isolated HAP profile builds a bridge plus six stable-AID thermostat
-  accessories. Its application is `0x164b20` bytes and leaves `0x39b4e0`
-  bytes (72%) free. Runtime startup fails closed unless a valid, non-prohibited
-  setup code and uppercase alphanumeric setup ID exist only in the ignored
-  profile `sdkconfig`.
+  logs, and deterministic simulated zone state. The application is `0x1a35d0`
+  bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
+- The dual-stack Zigbee plus Matter profile builds an aggregator plus six
+  persistent dynamic bridged thermostat endpoints. Its application is
+  `0x259da0` bytes and leaves `0x2a6260` bytes (53%) free. Matter exclusively
+  owns the Wi-Fi lifecycle. It deliberately uses development example DAC and
+  commissioning data, so it is not a production image.
+- The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
+  thermostat accessories. Its application is `0x1a3d00` bytes and leaves
+  `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,
+  non-prohibited setup code and uppercase alphanumeric setup ID exist only in
+  the ignored profile `sdkconfig`.
 - Host tests cover six stable endpoint identities plus temperature, setpoint,
   deadband, HVAC-mode, fan-mode, endpoint, index, and null-output boundaries.
+- Code and security review remediation now gates OTA acceptance on UI and
+  protocol readiness, separates device-originated Matter reports from remote
+  write authorization, clears transient Wi-Fi password buffers, and checks
+  profile composition in CI. All three profiles build after these changes.
 - Exact Zemismart interview results plus Matter and HAP Apple commissioning are
   still pending, so the Phase 2 gate is not complete.
 - Apple Home currently discovers two nearby temperature accessories while the

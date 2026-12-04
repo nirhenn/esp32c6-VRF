@@ -149,11 +149,20 @@ void ReportTask(void *)
                 continue;
             }
             chip::DeviceLayer::SystemLayer().ScheduleLambda(
-                [endpoint = context.matter_endpoint, next]() {
+                [endpoint = context.matter_endpoint,
+                 zigbee_endpoint = zone.zigbee_endpoint,
+                 previous = zone.local_temperature_centi_c, next]() {
                     esp_matter_attr_val_t value = esp_matter_nullable_int16(next);
-                    const esp_err_t result = attribute::update(
+                    // This is a device-originated report, not a controller write.
+                    // report() updates the Matter database without invoking the
+                    // PRE_UPDATE authorization callback used for remote writes.
+                    const esp_err_t result = attribute::report(
                         endpoint, kThermostatCluster,
                         kLocalTemperatureAttribute, &value);
+                    if (result != ESP_OK) {
+                        SimulatedZoneStore::Instance().SetLocalTemperature(
+                            zigbee_endpoint, previous);
+                    }
                     ESP_LOGI(kTag,
                              "PHASE2_MATTER_REPORT endpoint=%u attribute=0x0000 "
                              "value=%d result=%s",

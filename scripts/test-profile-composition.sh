@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+require_text() {
+    file=$1
+    expected=$2
+    description=$3
+    if ! grep -Fq -- "$expected" "$file"; then
+        echo "Profile composition check failed: $description" >&2
+        exit 1
+    fi
+}
+
+cmake_file="$PROJECT_ROOT/main/CMakeLists.txt"
+main_file="$PROJECT_ROOT/main/main.cpp"
+
+require_text "$cmake_file" '"zigbee_probe.cpp"' \
+    "Zigbee source must be included in every profile"
+require_text "$cmake_file" 'esp-zigbee-lib' \
+    "Zigbee component must be required by every profile"
+
+for profile in zigbee-probe zigbee-matter zigbee-hap; do
+    defaults="$PROJECT_ROOT/profiles/$profile/sdkconfig.defaults"
+    require_text "$defaults" 'CONFIG_ZB_ENABLED=y' \
+        "$profile must enable the Zigbee stack"
+    require_text "$defaults" 'CONFIG_ZB_ZED=y' \
+        "$profile must configure a Zigbee end device"
+    require_text "$defaults" 'CONFIG_ZB_RADIO_NATIVE=y' \
+        "$profile must use the native 802.15.4 radio"
+done
+
+require_text "$main_file" 'esp_err_t result = MatterProbe_Start();' \
+    "Matter profile must start Matter"
+require_text "$main_file" 'esp_err_t result = HapProbe_Start();' \
+    "HAP profile must start HAP"
+require_text "$main_file" 'return ZigbeeProbe_Start();' \
+    "every ecosystem profile must also start Zigbee"
+require_text "$main_file" '#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER' \
+    "standalone Wi-Fi manager must be excluded from the Matter profile"
+require_text "$cmake_file" 'if(NOT "$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")' \
+    "standalone Wi-Fi sources must not be compiled into the Matter profile"
+require_text "$main_file" 'esp_ota_mark_app_valid_cancel_rollback();' \
+    "OTA validation must remain behind the application health gate"
+
+echo "Profile composition checks passed"

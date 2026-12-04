@@ -14,4 +14,5 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$TEST_BINARY"
 
 "$TEST_BINARY"
+"$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"

@@ -76,6 +76,24 @@ void ClearSecret(std::string &secret)
     secret.clear();
 }
 
+void ClearSensitiveMemory(void *value, size_t length)
+{
+    volatile unsigned char *bytes =
+        static_cast<volatile unsigned char *>(value);
+    while (length-- > 0) {
+        *bytes++ = 0;
+    }
+}
+
+struct SensitiveWifiConfig {
+    wifi_config_t value = {};
+
+    ~SensitiveWifiConfig()
+    {
+        ClearSensitiveMemory(&value, sizeof(value));
+    }
+};
+
 std::string ReadNvsString(nvs_handle_t handle, const char *key)
 {
     size_t length = 0;
@@ -242,13 +260,13 @@ esp_err_t WifiManager::ConnectInternal(const std::string &ssid,
         return ESP_ERR_INVALID_ARG;
     }
 
-    wifi_config_t config = {};
-    std::memcpy(config.sta.ssid, ssid.data(), ssid.size());
-    std::memcpy(config.sta.password, password.data(), password.size());
-    config.sta.threshold.authmode = auth_mode;
-    config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
-    config.sta.pmf_cfg.capable = true;
-    config.sta.pmf_cfg.required =
+    SensitiveWifiConfig config;
+    std::memcpy(config.value.sta.ssid, ssid.data(), ssid.size());
+    std::memcpy(config.value.sta.password, password.data(), password.size());
+    config.value.sta.threshold.authmode = auth_mode;
+    config.value.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    config.value.sta.pmf_cfg.capable = true;
+    config.value.sta.pmf_cfg.required =
         auth_mode == WIFI_AUTH_WPA3_PSK || auth_mode == WIFI_AUTH_OWE;
 
     bool had_active_connection = false;
@@ -268,7 +286,7 @@ esp_err_t WifiManager::ConnectInternal(const std::string &ssid,
             return err;
         }
     }
-    err = esp_wifi_set_config(WIFI_IF_STA, &config);
+    err = esp_wifi_set_config(WIFI_IF_STA, &config.value);
     if (err != ESP_OK) {
         SetFailure("Could not configure Wi-Fi network");
         return err;

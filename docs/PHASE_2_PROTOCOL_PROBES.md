@@ -2,10 +2,10 @@
 
 Status: **in progress**
 
-Phase 2 evaluates Zigbee, Matter over Wi-Fi, and HomeKit HAP over Wi-Fi in
-separate firmware profiles before they are connected to the CCM state core.
-All profiles use six deterministic simulated zones. No probe controls a real
-air conditioner.
+Phase 2 evaluates Zigbee alone and two explicit dual-stack builds: Zigbee plus
+Matter over Wi-Fi, and Zigbee plus HomeKit HAP over Wi-Fi. They remain separate
+firmware profiles before they are connected to the CCM state core. All profiles
+use six deterministic simulated zones. No probe controls a real air conditioner.
 
 ## Zigbee probe
 
@@ -127,14 +127,21 @@ Recorded with ESP-IDF v5.5.6 on 2026-12-04:
 
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
-| `zigbee-probe` | `0x1a2e50` | `0x35d1b0` (67%) |
-| `zigbee-matter` | `0x2231c0` | `0x2dce40` (57%) |
-| `zigbee-hap` | `0x164b20` | `0x39b4e0` (72%) |
+| `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
+| `zigbee-matter` | `0x259da0` | `0x2a6260` (53%) |
+| `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
 components, build trees, `sdkconfig` files, setup data, and controller state
 remain ignored. Compilation completes the software implementation portion of
 issues `#2`–`#4`; it does not close their exact-hardware gates.
+
+The 2026-12-04 review also verified that both ecosystem profiles compile and
+start the native Zigbee stack, that Matter exclusively owns its Wi-Fi lifecycle,
+that local Matter reports bypass the controller-write authorization callback,
+and that pending OTA images are accepted only after UI and protocol startup.
+The Wi-Fi setup UI clears transient plaintext password buffers after use. CI
+checks profile composition so a later change cannot silently remove either stack.
 
 ## Evidence rule
 
