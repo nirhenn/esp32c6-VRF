@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "esp_check.h"
+#include "esp_coexist.h"
 #include "esp_log.h"
 #include "esp_zigbee.h"
 #include "ezbee/zha.h"
@@ -363,6 +364,8 @@ bool AppSignalHandler(const ezb_app_signal_t *signal)
 
 void ZigbeeMainTask(void *)
 {
+    ESP_ERROR_CHECK(esp_coex_wifi_i154_enable());
+    ESP_LOGI(kTag, "PHASE2_RADIO_COEX wifi_i154=enabled");
     const esp_zigbee_config_t config = MakeStackConfig();
     ESP_ERROR_CHECK(esp_zigbee_init(&config));
     ezb_aps_secur_enable_distributed_security(false);
