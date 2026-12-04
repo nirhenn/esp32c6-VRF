@@ -210,16 +210,18 @@ the Zemismart gateway reliably re-interviews dynamic changes.
 The mandatory compatibility gate pairs six endpoints with the exact Zemismart
 M6 and proves that Smart Life exposes six independently controllable zones. If
 the hub only exposes the first endpoint, capture the interview and traffic and
-test an evidence-based Tuya multi-channel or `0xEF00` model. Never invent DP
-numbers or silently reduce the product to one Zigbee zone.
+evaluate the supported Tuya module/coprocessor product path. Never invent
+`0xEF00` frames, DP numbers, or silently reduce the product to one Zigbee zone.
 
 Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) reserves custom DP IDs 101–160:
 four global inventory/CCM DPs and seven DPs for each of eight stable zone
 slots. The allocation, portal configuration, pairing, authorization, gateway
 conversion, panel behavior, and release gates are normative in
 [TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The DP model is
-approved, but neither a gateway-side DP↔ZCL mapping nor direct `0xEF00`
-transport is considered implemented until the exact M6 hardware gate passes.
+approved. The portal audit selects MCU SDK and offers supported Tuya Zigbee
+modules with a generated serial DP protocol; it offers no ESP32-C6 access
+hardware or gateway DP↔ZCL editor. The module/coprocessor path is not considered
+implemented until its exact M6 hardware gate passes.
 
 ### 7.2 Matter
 
@@ -296,9 +298,9 @@ progressive heap loss, and radio reconnect behavior.
 - Six independent accessories appear in HAP or Matter.
 - The Zemismart M6 exposes six independent Zigbee zones, or the compatibility
   gate records the precise evidenced Tuya work required. For the custom Tuya
-  product, the M6 must recognize the PID, create the subdevice, load the known
-  conversion configuration, and pass the minimal and multi-zone gates in the
-  Tuya product design.
+  product, the selected Tuya module must present the PID, the M6 must create the
+  subdevice, and the MCU serial adapter must pass the minimal and multi-zone
+  gates in the Tuya product design.
 - UI and protocol callbacks never block on CCM I/O.
 - Wi-Fi, CCM, or gateway loss does not reset or freeze the panel.
 - No secrets appear in normal, debug, crash, or commissioning logs.

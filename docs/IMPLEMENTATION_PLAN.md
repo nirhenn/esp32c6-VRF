@@ -121,11 +121,12 @@ Current implementation evidence:
 - Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) is defined in Developing state
   with 60 custom DPs. Its exported IDs, types, directions, ranges, scales, and
   enums are recorded in
-  [the Tuya product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md). Because Tuya
-  recommends at most 40 functions and does not publish ESP32-C6 as a supported
-  TuyaOS Zigbee platform, authorization, DP transport, panel behavior, and the
-  required stability test remain open Phase 2 gates.
-- Work is tracked through issue `#1` and focused issues `#2`–`#4`; branch,
+  [the Tuya product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The portal audit
+  confirms an MCU SDK product with supported Tuya Zigbee modules and generated
+  serial DP protocol, but no ESP32-C6 access hardware or Zigbee conversion
+  editor. Module selection, hardware integration, authorization, panel
+  behavior, and the required 60-function stability test remain open gates.
+- Work is tracked through issue `#1` and focused issues `#2`–`#4` and `#7`; branch,
   verification, PR review, and merge requirements are defined in
   [the development workflow](DEVELOPMENT_WORKFLOW.md).
 

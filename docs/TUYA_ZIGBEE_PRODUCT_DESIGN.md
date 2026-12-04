@@ -24,24 +24,49 @@ to the repository. The tables below are the repository-owned specification.
 | Category | Others | Confirmed |
 | Protocol | Zigbee | Confirmed |
 | Development solution | Custom | Confirmed |
+| Cloud access mode | MCU SDK | Confirmed by portal audit |
 | Lifecycle state | Developing | Must remain unreleased until the gates in this document pass |
 | Active zones | Up to 8 | Product limit |
 | Discovered CCM slots | Up to 64 | Reported inventory limit |
 
-The PID is stored in the Basic cluster manufacturer-name attribute as required
-by Tuya's
+For a native Tuya Zigbee implementation, the PID is stored in the Basic cluster
+manufacturer-name attribute as required by Tuya's
 [Zigbee connectivity specification](https://developer.tuya.com/en/docs/iot-device-dev/tuya-endtocloud-logic?id=Kav5tfxsbsncf).
-The exact Basic-cluster model identifier, application version, manufacturer
-code, and any additional matching fields are not frozen until the Zemismart M6
-downloads and applies the intended product configuration successfully.
+Under this product's selected MCU SDK route, the Tuya Zigbee module owns the
+Zigbee identity and product binding while the ESP32-C6 acts as its host MCU.
 
 The portal smart-mode, SDK, hardware, and authorization selections must not be
 treated as resolved by the product record alone. Tuya's published
 [Zigbee sub-device framework](https://developer.tuya.com/en/docs/iot-device-dev/TuyaOS-frame_dev_Zigbee?id=Kc6f834uhpetq)
-does not currently list ESP32-C6 as a supported platform. Phase 2 must prove a
-documented third-party-chip authorization and transport route. If that route
-is unavailable, the supported fallback is a Tuya-compatible Zigbee module used
-as a coprocessor; protocol fields must not be reverse-engineered for a release.
+does not currently list ESP32-C6 as a supported platform. The portal audit did
+not expose a native ESP32-C6 authorization route. The supported path presented
+by the current product is a Tuya-compatible Zigbee module used as a coprocessor;
+protocol fields must not be reverse-engineered for a release.
+
+### 1.1 Portal feasibility audit, 2026-12-04
+
+The read-only audit found:
+
+- **Device Interaction** has no selected all-in-one panel. It offers Quick AI,
+  self-developed MiniApp, AI panel, and customized-panel paths.
+- **Hardware Development** selects **MCU SDK** and offers Tuya Zigbee modules,
+  including ZTU/ZTU-IPEX, ZSU/ZSU-IPEX, ZS3L, and ZT3L variants. ESP32-C6 is
+  not offered as access hardware.
+- **Custom Firmware** fixes the chipset platform to **Others** and states that
+  Tuya firmware flashing is unsupported for the chip. The form can upload
+  firmware or generate a firmware key, but neither action was performed.
+- **Product Configuration** exposes report-frequency and firmware-update
+  settings, but no Zigbee Configuration or custom DP-to-ZCL conversion editor.
+- The product stayed in **Developing** state. No module, firmware, panel,
+  license, key, paid service, product release, or production authorization was
+  selected or created.
+
+The generated `MCU SDK Quick Start Guide`, SHA-256
+`14afb74f2f9d6f0632031e24d6307b501dcbeb2fbf9c232171c0b522760787ee`,
+defines a UART-style `0x55AA` protocol for DPs 101–160. It defines module send
+command `0x04`, MCU response `0x05`, MCU active report `0x06`, and non-linkage
+active report `0x2C`. These are host-MCU/module serial commands, not Zigbee
+frames and not evidence for a native ESP32-C6 `0xEF00` implementation.
 
 ## 2. Product function model
 
@@ -119,60 +144,46 @@ attribute and a DP must preserve this precision explicitly.
 - Fault DPs remain deferred until physical CCM fault codes and Tuya panel
   behavior are evidenced. Do not encode guessed faults into a Boolean or enum.
 
-## 3. Zigbee and Tuya gateway mapping
+## 3. Tuya transport architecture
 
-### 3.1 Preferred integration
+### 3.1 Supported MCU SDK path
 
-The preferred feasibility path keeps the ESP32-C6 Zigbee implementation on
-standard ZCL clusters and uses a Tuya sub-device configuration file in the
-gateway to translate between custom DPs and ZCL attributes or commands. Tuya
-documents that a custom solution can edit conversion configuration for custom
-DPs. The gateway matches upstream endpoint, cluster, and sub-ID information to
-a DP and matches downstream DP IDs to ZCL operations. See the
-[Zigbee sub-device configuration](https://developer.tuya.com/en/docs/connect-subdevices-to-gateways/tuyaos-gateway-datapoint-engine?id=Kcmcxnbf5p6wr)
-and
-[DP Engine design](https://developer.tuya.com/en/docs/connect-subdevices-to-gateways/tuyaos-gateway-datapoint-engine?id=Kcws8swbbxxr7).
+The primary supported design is:
 
-Zone slots use persisted endpoints 10 through 17. The intended standard
-cluster sources are:
+```text
+Tuya/Smart Life cloud and M6
+            │ Zigbee
+            ▼
+Tuya ZTU/ZSU/ZS3L/ZT3L module
+            │ generated 0x55AA MCU serial protocol
+            ▼
+ESP32-C6 command adapter → bounded HvacCommandQueue → confirmed state
+```
 
-| Tuya field | Candidate Zigbee source | Required proof |
-| --- | --- | --- |
-| Power | Thermostat System Mode or an evidenced On/Off mapping | M6 write and report round trip |
-| Setpoint | Thermostat occupied heating/cooling setpoint selected by mode | Correct mode-specific write and CCM confirmation |
-| Current temperature | Thermostat local temperature | Signed scale conversion and report |
-| Mode | Thermostat System Mode | Exact enum conversion including dry and fan behavior |
-| Fan | Fan Control Fan Mode | Exact enum conversion and report |
-| Available | Evidenced standard or manufacturer-specific availability attribute | M6 panel behavior when false |
-| Name | Evidenced string attribute or cloud-side metadata | UTF-8 length and rename behavior |
+The Tuya module owns Zigbee commissioning, product identity, authorization,
+network state, and DP transport. The ESP32-C6 owns the display, Wi-Fi, CCM,
+Matter/HAP profile, validation, zone registry, and confirmed-state model. The
+serial adapter is bounded, non-blocking, checksum-validated, and isolated from
+the CCM worker. A module downlink becomes a typed command; an upstream DP is
+reported only from confirmed state.
 
-Global inventory and refresh DPs do not have an assumed standard thermostat
-mapping. Their endpoint, cluster, attribute, command, and conversion rules stay
-unassigned until the Tuya configuration editor and M6 behavior provide
-repeatable evidence.
+Before choosing a module, verify its UART voltage, pin count, power/current,
+antenna clearance, coexistence behavior, production authorization, OTA model,
+and availability. The current Waveshare board has no integrated Tuya module,
+so this route requires add-on hardware or a board revision.
 
-No `0xEF00` command or manufacturer-specific field is approved by this
-document. A direct Tuya-DP transport becomes an option only after a sanitized
-capture or an official product-specific specification proves the exact frame,
-sequence, acknowledgement, retry, and value encoding.
+### 3.2 Native ESP32-C6 path
 
-### 3.2 Gateway configuration lifecycle
+The existing `zigbee-probe` remains useful for standards-based M6 interview
+testing, but it is not the implementation generated for this Tuya product. The
+portal offers no ESP32-C6 access module and no DP-to-ZCL conversion editor for
+PID `v8k4nfzy`. Uploading a custom firmware record does not by itself supply a
+supported Zigbee stack, device authorization, or production test route.
 
-1. Define and freeze the product functions in the Tuya portal.
-2. Open **Product Configuration → Zigbee Configuration**.
-3. Create the custom DP conversion rules using only verified endpoint,
-   cluster, command, attribute, type, direction, scale, and enum mappings.
-4. Review the generated configuration and save it as an official version only
-   for the controlled test product.
-5. Remove any earlier test instance from the M6 before retesting a materially
-   changed product mapping.
-6. Restart the test gateway or wait for its documented configuration refresh;
-   record which version the gateway actually uses.
-7. Pair, exercise every mapped write/report path, and retain sanitized evidence.
-
-Tuya documents that compatible gateways download the product conversion file
-from the cloud and can refresh it on restart or periodically. Support by the
-exact Zemismart M6 is therefore a hardware gate, not an assumption.
+No PID-only firmware change, `0xEF00` command, manufacturer-specific field, or
+gateway conversion rule is approved as a direct path. A native ESP32-C6 route
+can be reconsidered only if Tuya provides written platform, authorization,
+protocol, production, and gateway-support requirements for this exact product.
 
 ## 4. Device identity, authorization, and firmware
 
@@ -195,13 +206,10 @@ and key custody remain blocked by
 [the security hardening plan](SECURITY_HARDENING_TODO.md). No eFuse is changed
 as part of the Phase 2 Tuya probe.
 
-Before firmware implementation continues, the portal audit must identify one
-of these supported routes:
-
-1. a documented ESP32-C6 or third-party-chip authorization path compatible
-   with ESP-IDF and the required Zigbee behavior; or
-2. a supported Tuya Zigbee module acting as a coprocessor while ESP32-C6 owns
-   the display, Wi-Fi, CCM, Matter, and HAP functions.
+Before Tuya firmware implementation continues, select and obtain a supported
+Tuya Zigbee module, or obtain written Tuya confirmation of a native ESP32-C6
+authorization and production route. The portal audit currently supports only
+the module/coprocessor route.
 
 The product must not be released on an unsupported or inferred authorization
 path.
@@ -221,10 +229,10 @@ path.
 
 1. In Tuya or Smart Life, open the Zemismart M6 and choose **Add sub-device**.
 2. On the display, open Zigbee pairing and start network steering.
-3. The device joins as a non-sleepy Zigbee end device and exposes its Basic
-   cluster identity, including PID.
-4. The gateway identifies the product and obtains the applicable conversion
-   configuration.
+3. For the supported MCU SDK design, the Tuya module joins as the non-sleepy
+   Zigbee end device and exposes the product identity associated with its
+   authorized firmware.
+4. The gateway identifies the product and associates it with PID `v8k4nfzy`.
 5. The app creates one subdevice for the bridge and loads its configured panel.
 6. The device publishes global inventory and the confirmed state of each
    enabled zone.
@@ -238,8 +246,9 @@ test variable.
 
 ### 5.3 Runtime behavior
 
-- A Tuya downlink is validated, converted to a typed `HvacCommand`, and queued
-  for the single CCM worker. Zigbee callbacks never perform network I/O.
+- A Tuya module downlink is parsed from the generated serial protocol,
+  validated, converted to a typed `HvacCommand`, and queued for the single CCM
+  worker. Serial and Zigbee callbacks never perform network I/O.
 - Accepted commands remain pending until CCM readback confirms them. On
   success, the matching DP reports the confirmed value. On timeout or
   mismatch, the prior confirmed value remains and the diagnostic counter is
@@ -272,10 +281,10 @@ generic panel cannot express this model, a custom panel is required before
 release. Panel work starts after the minimal transport probe succeeds so UI
 configuration cannot hide a protocol failure.
 
-The export also lists the advanced **Jumping page** function with billing by
-device. It is not required for HVAC control. Keep it unconfigured or remove it
-before release unless a reviewed product requirement supplies an approved
-HTTPS destination, privacy treatment, and cost acceptance.
+The export lists the advanced **Jumping page** function as billing by device,
+while the live portal currently labels it free. It is not required for HVAC
+control. Keep it disabled unless a reviewed requirement supplies an approved
+HTTPS destination and privacy treatment, and recheck billing before release.
 
 ## 7. Portal release procedure
 
@@ -283,12 +292,13 @@ Complete these stages in order:
 
 1. **Product Functions:** verify exactly 60 unique DPs, IDs 101–160, with the
    names, directions, types, ranges, scales, steps, and enums in this document.
-2. **Zigbee Configuration:** install only evidenced DP↔ZCL rules and record the
-   configuration version.
+2. **Hardware Development:** select the approved Tuya Zigbee module and
+   generate its MCU SDK documents. Do not generate a firmware key or production
+   authorization until the security and provisioning design is approved.
 3. **Device Interaction:** select or build a panel that represents all enabled
    zones and confirmed/pending/unavailable state correctly.
-4. **Hardware Development:** select the proven chip/module path and bind a
-   versioned firmware record. Do not select a convenient but incompatible SDK.
+4. **Firmware:** bind the versioned module firmware and record module, SDK,
+   protocol, and generated-document versions.
 5. **Authorization:** provision test devices through the approved secret-
    handling path. Do not embed a shared production credential.
 6. **Test:** run functional, interoperability, reconnect, reboot, malformed-
@@ -310,10 +320,11 @@ Complete these stages in order:
 
 ### Feasibility gate
 
-- A documented authorization and firmware path exists for ESP32-C6, or the
-  supported coprocessor design is selected.
+- A supported Tuya Zigbee module and ESP32-C6 UART integration design are
+  selected, or Tuya supplies a documented native ESP32-C6 authorization route.
 - The exact M6 recognizes PID `v8k4nfzy` and creates the Tuya subdevice.
-- The gateway configuration version used by the M6 is known.
+- The module firmware, authorization, generated protocol, and gateway versions
+  used by the M6 are known.
 
 ### Minimal transport gate
 

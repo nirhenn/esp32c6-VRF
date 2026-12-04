@@ -130,18 +130,21 @@ complete portal, DP, gateway, pairing, panel, authorization, and release design
 is [TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md).
 
 The definition does not by itself make the current standard-ZCL probe a Tuya
-device. Before adding all DPs, perform a controlled feasibility probe:
+device. The 2026-12-04 portal audit selected **MCU SDK**, offered Tuya
+ZTU/ZSU/ZS3L/ZT3L modules, and exposed no ESP32-C6 access hardware or Zigbee
+DP-to-ZCL configuration editor. Its generated guide defines a `0x55AA` serial
+protocol between the host MCU and module. Therefore:
 
-1. confirm a documented ESP32-C6/third-party authorization route or select a
-   supported Tuya Zigbee coprocessor;
-2. place the PID in the Basic-cluster manufacturer-name attribute;
-3. configure evidenced gateway DP↔ZCL rules for CCM online and zone 1 power,
+1. keep the native ESP32-C6 probe for standards-based M6 evidence;
+2. select and obtain a supported Tuya Zigbee module for the custom product, or
+   obtain written Tuya support for a native ESP32-C6 route;
+3. implement the minimal MCU serial adapter for CCM online and zone 1 power,
    setpoint, current temperature, and mode;
 4. prove that the exact M6 creates a subdevice and passes bidirectional command
    and report tests; and
 5. only then expand to six physical and eight simulated zone slots.
 
 The product remains unreleased. The 60-function count requires additional
-stability testing, and no license, credential, direct `0xEF00` frame, or
-manufacturer-specific mapping is permitted in source without its respective
-authorization or evidence gate.
+stability testing, and no license, credential, firmware key, direct `0xEF00`
+frame, or manufacturer-specific mapping is permitted in source without its
+respective authorization or evidence gate. Work is tracked by issue `#7`.
