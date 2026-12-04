@@ -1,3 +1,3 @@
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(09_LVGL_V9_Test)
+project(esp32c6_vrf_bridge)

@@ -1,4 +1,29 @@
-menu "Application Wi-Fi configuration"
+menu "VRF bridge application"
+
+choice APP_BUILD_PROFILE
+    prompt "Build profile"
+    default APP_PROFILE_ZIGBEE_PROBE
+    help
+        Select exactly one ecosystem profile. Protocol stacks are integrated
+        in later phases; Phase 1 makes the firmware identity explicit.
+
+config APP_PROFILE_ZIGBEE_MATTER
+    bool "Zigbee plus Matter"
+
+config APP_PROFILE_ZIGBEE_HAP
+    bool "Zigbee plus native HomeKit HAP"
+
+config APP_PROFILE_ZIGBEE_PROBE
+    bool "Zigbee compatibility probe"
+
+endchoice
+
+config APP_TELEMETRY_INTERVAL_SECONDS
+    int "Runtime telemetry interval (seconds)"
+    range 5 3600
+    default 30
+
+menu "Wi-Fi configuration"
 
 config APP_RELEASE_BUILD
     bool "Release build (reject embedded developer credentials)"
@@ -33,5 +58,7 @@ config APP_WIFI_MAXIMUM_RETRY
     int "Maximum connection retries"
     range 0 100
     default 10
+
+endmenu
 
 endmenu

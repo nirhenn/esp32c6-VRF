@@ -39,6 +39,8 @@ secret/large-file scan, and both Phase 0 commits pushed to `origin/main`.
 
 ## Phase 1 — profiles, toolchains, and resource baseline
 
+Status: **implementation complete; hardware smoke gate pending (2026-12-04)**
+
 1. Pin ESP-IDF 5.5.6, ESP Zigbee SDK 2.1.0, ESP-Matter release/v1.5, and a
    tested Espressif HomeKit SDK release/v5.x commit.
 2. Add `zigbee-matter`, `zigbee-hap`, and `zigbee-probe` build profiles without
@@ -49,6 +51,32 @@ secret/large-file scan, and both Phase 0 commits pushed to `origin/main`.
 
 Gate: all profiles build reproducibly; baseline display/touch/Wi-Fi behavior is
 unchanged; measured memory budgets leave documented margins.
+
+Recorded evidence:
+
+- All three profiles build successfully with the project-local ESP-IDF v5.5.6
+  toolchain and the ESP32-C6 target. Each profile produces a `0x164fd0` byte
+  application, leaving `0x39b030` bytes (72%) free in a 5 MiB OTA slot.
+- Static size analysis reports 345,874 bytes of DIRAM used (76.5%) and 106,238
+  bytes free. The detailed baseline and future budget policy are recorded in
+  [the Phase 1 resource baseline](PHASE_1_RESOURCE_BASELINE.md).
+- The production shell retains the existing display, touch, Wi-Fi setup,
+  encrypted credential storage, hostname, and OTA-validation paths. It replaces
+  the LVGL widget demo and reports heap, minimum heap, largest internal block,
+  telemetry-task stack high-water mark, reset reason, uptime, and task-watchdog
+  health.
+- The task watchdog is serviced every second independently of the configurable
+  telemetry reporting interval, preventing a reporting interval from causing a
+  watchdog reboot loop.
+- SDK selections and immutable revisions are recorded in
+  [the dependency pins](DEPENDENCY_PINS.md). ESP-Matter v1.5 recommends IDF
+  5.5.5; the board baseline passes on 5.5.6, while the real Matter stack remains
+  subject to the isolated Phase 2 compile, commission, and interoperability
+  gate.
+- No firmware was flashed and no eFuse was changed during Phase 1. The board
+  was not enumerated over USB at the end of implementation, so hardware smoke
+  testing of the preserved display/touch/Wi-Fi paths remains the sole open
+  Phase 1 gate and must pass before Phase 2 protocol work.
 
 ## Phase 2 — independent protocol probes
 

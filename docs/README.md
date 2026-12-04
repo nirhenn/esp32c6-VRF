@@ -10,6 +10,10 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   safety invariants.
 - [Implementation plan](IMPLEMENTATION_PLAN.md) — phased delivery plan,
   verification gates, and acceptance criteria.
+- [Dependency pins](DEPENDENCY_PINS.md) — immutable SDK revisions and
+  compatibility decisions.
+- [Phase 1 resource baseline](PHASE_1_RESOURCE_BASELINE.md) — reproducible
+  profile build results, static memory margins, and runtime telemetry policy.
 - [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,
   status, diagnostics, and recovery interaction design.
 - [Recovery and rollback](RECOVERY_AND_ROLLBACK.md) — verified image

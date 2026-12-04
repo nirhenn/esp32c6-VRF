@@ -1,5 +1,11 @@
 idf_component_register(
-    SRCS "main.cpp" "wifi_manager.cpp" "wifi_ui.cpp"
+    SRCS
+        "main.cpp"
+        "build_profile.cpp"
+        "production_ui.cpp"
+        "system_telemetry.cpp"
+        "wifi_manager.cpp"
+        "wifi_ui.cpp"
     INCLUDE_DIRS "."
     PRIV_REQUIRES
         app_bsp
@@ -8,6 +14,7 @@ idf_component_register(
         esp_wifi
         esp_event
         esp_netif
+        esp_system
         app_update
         nvs_flash
         spiffs)

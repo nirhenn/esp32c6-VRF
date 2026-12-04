@@ -9,8 +9,10 @@
 
 #include "lvgl_bsp.h"
 #include "lvgl.h"
-#include "lv_demos.h"
+#include "build_profile.h"
 #include "power_bsp.h"
+#include "production_ui.h"
+#include "system_telemetry.h"
 #include "wifi_manager.h"
 #include "wifi_ui.h"
 
@@ -20,6 +22,18 @@
 
 I2cMasterBus user_i2cbus(7,8,0); //scl,sda,i2c_port
 DisplayPort *user_display = NULL;
+
+namespace {
+
+void UpdateTelemetryUi(const SystemTelemetrySnapshot &snapshot)
+{
+    if (Lvgl_lock(pdMS_TO_TICKS(100)) == ESP_OK) {
+        ProductionUi_UpdateTelemetry(snapshot);
+        Lvgl_unlock();
+    }
+}
+
+}  // namespace
 
 #if (Brightness_Test_EN == 1) 
 
@@ -43,6 +57,7 @@ void Brightness_Test(void *arg) {
 
 extern "C" void app_main(void)
 {
+    ESP_LOGI(TAG, "Starting profile: %s", BuildProfileName());
     WifiManager &wifi = WifiManager::Instance();
     Custom_PmicPortInit(&user_i2cbus,0x34);
     user_display = new DisplayPort(user_i2cbus,480,480);
@@ -61,7 +76,7 @@ extern "C" void app_main(void)
     }
     bool ui_ready = false;
     if(Lvgl_lock(-1) == ESP_OK) {
-		lv_demo_widgets();
+        ProductionUi_Init(BuildProfileName());
         WifiUi_Init(!wifi.HasConfiguredNetwork());
 		ui_ready = true;
     	Lvgl_unlock();
@@ -75,6 +90,7 @@ extern "C" void app_main(void)
             ESP_LOGI(TAG, "OTA image validated after UI initialization");
         }
     }
+    SystemTelemetry_Start(UpdateTelemetryUi);
 #if (Brightness_Test_EN == 1) 
     xTaskCreatePinnedToCore(Brightness_Test, "Brightness_Test", 3 * 1024, NULL, 3, NULL,0);
 #endif

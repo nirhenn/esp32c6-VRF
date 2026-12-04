@@ -14,10 +14,10 @@ It contains three deliberately separate baselines:
 2. `factory-reference/01_Fac-v1.0.0.bin` is Waveshare's downloadable factory
    recovery image. Its SHA-256 checksum is recorded in
    `factory-reference/SHA256SUMS`.
-3. The source tree is Waveshare's official ESP-IDF 5.5.3 LVGL v9 example. It
-   initializes the AXP2101 PMIC, CO5300 AMOLED, CST92xx touch controller, and
-   LVGL, then runs the LVGL widgets demo. The example's repeating brightness
-   test is disabled so the display remains steady.
+3. The source tree began with Waveshare's official LVGL v9 example and now uses
+   the Phase 1 production shell. It initializes the AXP2101 PMIC, CO5300 AMOLED,
+   CST92xx touch controller, LVGL, Wi-Fi provisioning, and resource telemetry.
+   The vendor demo and repeating brightness test are disabled.
 
 Waveshare does **not** publish source corresponding exactly to either factory
 binary. Consequently, this board's full dump is its byte-for-byte restoration
@@ -49,14 +49,20 @@ device-specific state not present in Waveshare's generic recovery image.
 The initial backup has already been completed successfully. Repeating this
 step creates another safety copy; it does not modify the board.
 
-## Build the editable source baseline
+## Build a Phase 1 profile
 
-The project-local **ESP-IDF v5.5.3** toolchain is installed under ignored
+The project-local **ESP-IDF v5.5.6** toolchain is installed under ignored
 directories. Use the wrapper from any working directory:
 
 ```sh
-./scripts/idf.sh set-target esp32c6
-./scripts/idf.sh build
+./scripts/build-profile.sh zigbee-probe build
+```
+
+The supported profiles are `zigbee-probe`, `zigbee-matter`, and `zigbee-hap`.
+Build all three without sharing generated configuration:
+
+```sh
+./scripts/build-all-profiles.sh
 ```
 
 The environment can be recreated on another macOS/Linux development machine
@@ -66,10 +72,13 @@ with:
 ./scripts/install-dev-env.sh
 ```
 
-The resolved Espressif, Waveshare, and LVGL component versions are pinned in
-`dependencies.lock`. This baseline is configured for ESP32-C6 with two 5 MB
-OTA application slots and bootloader rollback. The Phase 0 build is `0x193b00`
-bytes, leaving 68% of each application slot free.
+The resolved board and LVGL components are pinned in `dependencies.lock`; SDK
+and protocol-stack revisions are recorded in
+[`docs/DEPENDENCY_PINS.md`](docs/DEPENDENCY_PINS.md). The ESP32-C6 layout has
+two 5 MiB OTA application slots and bootloader rollback. All Phase 1 profiles
+build to `0x164fd0` bytes, leaving 72% of each application slot free. See the
+[`Phase 1 resource baseline`](docs/PHASE_1_RESOURCE_BASELINE.md) for static
+RAM usage and the budget policy for later protocol integration.
 
 Dependencies declared in `main/idf_component.yml` are downloaded by the ESP-IDF
 component manager on the first configure/build.
@@ -112,10 +121,10 @@ Secure Boot and flash encryption remain disabled. On a new board, the first
 encrypted-NVS boot permanently assigns an unused key block, so review the
 preflight and provisioning plan before flashing.
 
-Then flash and monitor:
+Build a selected profile, then flash and monitor its isolated build directory:
 
 ```sh
-./scripts/idf.sh -p /dev/cu.usbmodemXXXX flash monitor
+./scripts/build-profile.sh zigbee-probe -p /dev/cu.usbmodemXXXX flash monitor
 ```
 
 Exit the monitor with `Ctrl-]`.
