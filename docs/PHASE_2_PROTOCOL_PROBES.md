@@ -162,9 +162,10 @@ remain ignored. Compilation completes the software implementation portion of
 issues `#2`–`#4`; it does not close their exact-hardware gates.
 
 The Phase 2 exit build has SHA-256
-`f9135d8b0c616badf7e07fd59d780cba04cbcdcc1e91fb551b4270334ad7fea9`.
-This checksum identifies the pre-validation development image; a later source
-correction requires a new build and checksum.
+`9b6baab8d0ee84372622dd52c3533eecccb54d57e384c7a2548c94623944e8ca`
+and embeds source revision `2373c42`. This checksum identifies the
+pre-validation development image; a later source correction requires a new
+build and checksum.
 
 ## Native Matter exit validation
 
