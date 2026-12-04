@@ -153,7 +153,7 @@ Recorded with ESP-IDF v5.5.6 on 2026-12-04:
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x25a9b0` | `0x2a5650` (53%) |
+| `zigbee-matter` | `0x24d9a0` | `0x2b2660` (54%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
@@ -174,6 +174,9 @@ preserved APSTA mode left by earlier firmware, the unused SoftAP exhausted
 internal RAM during beacon allocation, and the device rebooted. The corrected
 profile removes SoftAP support and the pinned CHIP helper forces station-only
 mode before Wi-Fi starts. Matter commissioning remains BLE to Wi-Fi station.
+The clean station-only validation image embeds source revision `5ce1440`, is
+`0x24d9a0` bytes, and has SHA-256
+`72be4e4befaf7c9c09d1933c87f892faf63b54d949ddbf561db5d04693f568e0`.
 
 ## Native Matter exit validation
 
