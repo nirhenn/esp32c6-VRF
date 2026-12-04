@@ -48,26 +48,28 @@ presentation name/type, write request, returned status, resulting attribute
 report, and timestamp. Sanitize captures before publication. Six independent
 hub controls and bidirectional writes/reports are still an exact-hardware gate.
 
-### Observed M6-to-Apple Matter bridge behavior
+### Unidentified Apple Home nearby accessories
 
 On 2026-12-04, Apple Home's **Add Accessory** flow showed two nearby
 temperature accessories while the Zemismart M6 was connected to Apple Home.
-This is useful field evidence that the M6 may be bridging one or more Zigbee
-temperature-capable subdevices into Apple Home over Matter. It is not yet
-identity proof for this ESP32-C6 firmware or the Tuya product: the accessories
-could belong to existing M6 subdevices, cached commissioning candidates, or a
-different nearby device.
+They remained visible after the ESP32-C6 was powered off and could not be
+paired individually. This excludes the powered-off ESP32-C6 firmware as their
+live advertisement source. They may be existing M6-bridged subdevices that are
+not commissioned individually, cached discovery candidates, or different
+nearby devices; none of those possibilities is validation evidence for this
+firmware.
 
 Close this observation with a correlated test:
 
 1. record the two Apple Home accessory names, serials, vendor/product IDs, and
    visible services without publishing setup codes or fabric credentials;
 2. record the M6 subdevice list at the same time;
-3. temporarily power down or remove one candidate subdevice and confirm which
-   Apple accessory changes availability;
-4. change a known temperature or thermostat state and verify the same value,
+3. inspect whether the M6 is already present as a Matter bridge in Apple Home;
+4. temporarily power down or remove one candidate M6 subdevice and confirm
+   which Apple accessory changes availability;
+5. change a known temperature or thermostat state and verify the same value,
    units, latency, and direction in both Tuya/Smart Life and Apple Home; and
-5. repeat after an M6 and ESP32-C6 reboot to exclude a stale discovery entry.
+6. repeat after an M6 reboot to exclude a stale discovery entry.
 
 This observation is diagnostic only. The selected product architecture uses
 native Matter over Wi-Fi from the ESP32-C6 directly to Apple Home; it does not

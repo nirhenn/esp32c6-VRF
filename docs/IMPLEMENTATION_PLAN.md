@@ -119,10 +119,11 @@ Current implementation evidence:
 - Exact Zemismart interview results plus Matter and HAP Apple commissioning are
   still pending, so the Phase 2 gate is not complete.
 - Apple Home currently discovers two nearby temperature accessories while the
-  Zemismart M6 is connected. Correlating their identity and state with the M6
-  subdevice list is a duplicate-accessory diagnostic, not a product path. The
-  Phase 2 gate requires direct native Matter commissioning of the ESP32-C6 and
-  must not depend on M6 Matter bridging.
+  Zemismart M6 is connected. They remain visible when the ESP32-C6 is powered
+  off and cannot be paired individually, so they are not evidence for this
+  firmware. Correlating their identity with the M6 subdevice list remains only
+  a duplicate-accessory diagnostic. The Phase 2 gate requires direct native
+  Matter commissioning and must not depend on M6 Matter bridging.
 - Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) is defined in Developing state
   with 60 custom DPs. Its exported IDs, types, directions, ranges, scales, and
   enums are recorded in
