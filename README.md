@@ -76,7 +76,7 @@ The resolved board and LVGL components are pinned in `dependencies.lock`; SDK
 and protocol-stack revisions are recorded in
 [`docs/DEPENDENCY_PINS.md`](docs/DEPENDENCY_PINS.md). The ESP32-C6 layout has
 two 5 MiB OTA application slots and bootloader rollback. All Phase 1 profiles
-build to `0x164fd0` bytes, leaving 72% of each application slot free. See the
+build to `0x164360` bytes, leaving 72% of each application slot free. See the
 [`Phase 1 resource baseline`](docs/PHASE_1_RESOURCE_BASELINE.md) for static
 RAM usage and the budget policy for later protocol integration.
 

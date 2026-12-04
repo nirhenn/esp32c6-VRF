@@ -39,7 +39,7 @@ secret/large-file scan, and both Phase 0 commits pushed to `origin/main`.
 
 ## Phase 1 — profiles, toolchains, and resource baseline
 
-Status: **implementation complete; hardware smoke gate pending (2026-12-04)**
+Status: **complete (2026-12-04)**
 
 1. Pin ESP-IDF 5.5.6, ESP Zigbee SDK 2.1.0, ESP-Matter release/v1.5, and a
    tested Espressif HomeKit SDK release/v5.x commit.
@@ -55,10 +55,12 @@ unchanged; measured memory budgets leave documented margins.
 Recorded evidence:
 
 - All three profiles build successfully with the project-local ESP-IDF v5.5.6
-  toolchain and the ESP32-C6 target. Each profile produces a `0x164fd0` byte
-  application, leaving `0x39b030` bytes (72%) free in a 5 MiB OTA slot.
-- Static size analysis reports 345,874 bytes of DIRAM used (76.5%) and 106,238
-  bytes free. The detailed baseline and future budget policy are recorded in
+  toolchain and the ESP32-C6 target. Each profile produces a `0x164360` byte
+  application, leaving `0x39bca0` bytes (72%) free in a 5 MiB OTA slot.
+- Static size analysis reports 228,994 bytes of DIRAM used (50.65%) and 223,118
+  bytes free. The inherited option that put LVGL fast code in internal RAM was
+  disabled after live measurement showed insufficient protocol headroom. The
+  detailed baseline and future budget policy are recorded in
   [the Phase 1 resource baseline](PHASE_1_RESOURCE_BASELINE.md).
 - The production shell retains the existing display, touch, Wi-Fi setup,
   encrypted credential storage, hostname, and OTA-validation paths. It replaces
@@ -73,10 +75,13 @@ Recorded evidence:
   5.5.5; the board baseline passes on 5.5.6, while the real Matter stack remains
   subject to the isolated Phase 2 compile, commission, and interoperability
   gate.
-- No firmware was flashed and no eFuse was changed during Phase 1. The board
-  was not enumerated over USB at the end of implementation, so hardware smoke
-  testing of the preserved display/touch/Wi-Fi paths remains the sole open
-  Phase 1 gate and must pass before Phase 2 protocol work.
+- The optimized `zigbee-probe` profile was flashed only after the exact 16 MiB
+  rollback image and current eFuse state were reverified. A 61-second hardware
+  soak initialized the PMIC, AMOLED, CST9217 touch IRQ, LVGL, encrypted NVS,
+  Wi-Fi station, touchscreen setup path, and `esp32c6` hostname without a
+  reboot. At 61 seconds it reported 144,324 bytes free heap, a 140,200-byte
+  minimum, a 124,928-byte largest internal block, 2,436 bytes of telemetry-task
+  stack reserve, and a healthy watchdog. No eFuse was changed.
 
 ## Phase 2 — independent protocol probes
 
