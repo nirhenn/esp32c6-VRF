@@ -61,6 +61,15 @@ require_text "$PROJECT_ROOT/patches/connectedhomeip-esp32-hmac-nvs.patch" \
 require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
     'CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n' \
     "Matter BLE commissioning profile must exclude unused SoftAP support"
+require_text "$PROJECT_ROOT/sdkconfig.defaults" \
+    'CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER=y' \
+    "non-PSRAM builds must not reserve static Wi-Fi TX buffers"
+require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
+    'CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1' \
+    "Matter must reserve only its single commissioning BLE link"
+require_text "$PROJECT_ROOT/components/app_bsp/lvgl_bsp.cpp" \
+    'disp_cfg.profile.buffer_height = 20;' \
+    "Matter display DMA buffer must preserve cryptographic DMA headroom"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$chip_path" apply --check "$chip_nvs_patch"' \
     "CHIP compatibility patch must be applied reproducibly"

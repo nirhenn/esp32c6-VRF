@@ -5,6 +5,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_spiffs.h>
 #include <esp_system.h>
@@ -150,6 +151,14 @@ extern "C" void app_main(void)
         HandleStartupFailure("UI creation", ESP_FAIL, pending_ota);
         return;
     }
+
+    ESP_LOGI(TAG,
+             "PRE_PROFILE_MEMORY free=%u internal=%u dma=%u largest_dma=%u",
+             static_cast<unsigned>(esp_get_free_heap_size()),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)),
+             static_cast<unsigned>(
+                 heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
 
     const esp_err_t profile_result = StartSelectedProfile();
     if (profile_result != ESP_OK) {
