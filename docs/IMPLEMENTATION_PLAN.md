@@ -118,6 +118,10 @@ Current implementation evidence:
   deadband, HVAC-mode, fan-mode, endpoint, index, and null-output boundaries.
 - Exact Zemismart interview results plus Matter and HAP Apple commissioning are
   still pending, so the Phase 2 gate is not complete.
+- Apple Home currently discovers two nearby temperature accessories while the
+  Zemismart M6 is connected. Correlating their identity and state with the M6
+  subdevice list is now a Phase 2 evidence task; until that succeeds, it is an
+  M6 Matter-bridge hypothesis rather than proof that this firmware is exposed.
 - Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) is defined in Developing state
   with 60 custom DPs. Its exported IDs, types, directions, ranges, scales, and
   enums are recorded in

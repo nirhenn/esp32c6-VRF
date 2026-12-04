@@ -231,6 +231,14 @@ endpoint. Dynamic endpoint IDs are persisted and never reassigned. Missing
 zones remain present but unavailable. The descriptor parts list is updated
 when the user explicitly adds or removes a zone.
 
+The Zemismart M6 may also bridge paired Zigbee subdevices into Apple Home over
+Matter. A 2026-12-04 field observation found two nearby temperature
+accessories in Apple Home while the M6 was connected, but their identity has
+not yet been correlated to this device. If exact-hardware testing confirms the
+M6 bridge path, it is a supported deployment option rather than evidence that
+the ESP32-C6 native Matter bridge is complete. Setup must prevent users from
+commissioning both paths unintentionally and creating duplicate accessories.
+
 Matter owns Wi-Fi commissioning through BLE and QR/manual setup codes. Setup
 codes are per device, shown only during commissioning, and excluded from logs
 and diagnostics.

@@ -48,6 +48,33 @@ presentation name/type, write request, returned status, resulting attribute
 report, and timestamp. Sanitize captures before publication. Six independent
 hub controls and bidirectional writes/reports are still an exact-hardware gate.
 
+### Observed M6-to-Apple Matter bridge behavior
+
+On 2026-12-04, Apple Home's **Add Accessory** flow showed two nearby
+temperature accessories while the Zemismart M6 was connected to Apple Home.
+This is useful field evidence that the M6 may be bridging one or more Zigbee
+temperature-capable subdevices into Apple Home over Matter. It is not yet
+identity proof for this ESP32-C6 firmware or the Tuya product: the accessories
+could belong to existing M6 subdevices, cached commissioning candidates, or a
+different nearby device.
+
+Close this observation with a correlated test:
+
+1. record the two Apple Home accessory names, serials, vendor/product IDs, and
+   visible services without publishing setup codes or fabric credentials;
+2. record the M6 subdevice list at the same time;
+3. temporarily power down or remove one candidate subdevice and confirm which
+   Apple accessory changes availability;
+4. change a known temperature or thermostat state and verify the same value,
+   units, latency, and direction in both Tuya/Smart Life and Apple Home; and
+5. repeat after an M6 and ESP32-C6 reboot to exclude a stale discovery entry.
+
+If correlation succeeds, retain the M6 Matter-bridge path as a supported
+deployment option. Native ESP32-C6 Matter remains a separate, optional path
+until product requirements explicitly remove it; the two paths must use
+different documented commissioning and reset flows to avoid duplicate Apple
+Home accessories.
+
 ## Matter probe
 
 The `zigbee-matter` profile uses ESP-Matter `release/v1.5` and its pinned CHIP
