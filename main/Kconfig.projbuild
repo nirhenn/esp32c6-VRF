@@ -18,6 +18,30 @@ config APP_PROFILE_ZIGBEE_PROBE
 
 endchoice
 
+config APP_ZIGBEE_PROBE_STEERING_RETRY_SECONDS
+    int "Zigbee steering retry interval (seconds)"
+    depends on APP_PROFILE_ZIGBEE_PROBE
+    range 5 300
+    default 30
+    help
+        While factory-new, retry joining at this bounded interval. The target
+        hub must be in pairing mode. Existing network state is never erased.
+
+config APP_HAP_SETUP_CODE
+    string "Local HAP setup code (xxx-xx-xxx)"
+    depends on APP_PROFILE_ZIGBEE_HAP
+    default ""
+    help
+        Development-only HomeKit setup code. Set it only in the ignored profile
+        sdkconfig. Never place a setup code in defaults or source control.
+
+config APP_HAP_SETUP_ID
+    string "Local HAP setup ID (four characters)"
+    depends on APP_PROFILE_ZIGBEE_HAP
+    default ""
+    help
+        Development-only HomeKit setup ID stored only in ignored sdkconfig.
+
 config APP_TELEMETRY_INTERVAL_SECONDS
     int "Runtime telemetry interval (seconds)"
     range 5 3600

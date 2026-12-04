@@ -1,9 +1,11 @@
 ## IDF Component Manager Manifest File
 dependencies:
+  espressif/esp-zigbee-lib:
+    version: "2.1.0"
   espressif/esp_lcd_sh8601: ^1.0.0
   ## Required IDF version
   idf:
-    version: '>=4.1.0'
+    version: '==5.5.6'
   lvgl/lvgl: ^9.5.0
   waveshare/esp_lcd_touch_cst9217: ^1.0.4
   espressif/esp_lvgl_adapter: ^0.3.0

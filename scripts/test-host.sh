@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+BUILD_DIR="$PROJECT_ROOT/build/host-tests"
+TEST_BINARY="$BUILD_DIR/test_simulated_zones"
+
+mkdir -p "$BUILD_DIR"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/main" \
+    "$PROJECT_ROOT/tests/host/test_simulated_zones.cpp" \
+    "$PROJECT_ROOT/main/simulated_zones.cpp" \
+    -o "$TEST_BINARY"
+
+"$TEST_BINARY"
+echo "Host tests passed"

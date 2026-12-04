@@ -16,6 +16,28 @@ if [ "$#" -eq 0 ]; then
     set -- build
 fi
 
+export APP_PROTOCOL_PROFILE="$PROFILE"
+case "$PROFILE" in
+    zigbee-matter)
+        ESP_MATTER_PATH=${ESP_MATTER_PATH:-"$PROJECT_ROOT/.toolchains/esp-matter-v1.5"}
+        if [ ! -f "$ESP_MATTER_PATH/export.sh" ]; then
+            echo "Matter SDK missing; run ./scripts/install-dev-env.sh" >&2
+            exit 1
+        fi
+        export ESP_MATTER_PATH
+        # shellcheck disable=SC1090
+        . "$ESP_MATTER_PATH/export.sh"
+        ;;
+    zigbee-hap)
+        HOMEKIT_PATH=${HOMEKIT_PATH:-"$PROJECT_ROOT/.toolchains/esp-homekit-sdk"}
+        if [ ! -d "$HOMEKIT_PATH/components/homekit" ]; then
+            echo "HomeKit SDK missing; run ./scripts/install-dev-env.sh" >&2
+            exit 1
+        fi
+        export HOMEKIT_PATH
+        ;;
+esac
+
 BUILD_DIR="$PROJECT_ROOT/build/$PROFILE"
 DEFAULTS="$PROJECT_ROOT/sdkconfig.defaults;$PROJECT_ROOT/profiles/$PROFILE/sdkconfig.defaults"
 

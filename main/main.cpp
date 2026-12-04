@@ -15,6 +15,13 @@
 #include "system_telemetry.h"
 #include "wifi_manager.h"
 #include "wifi_ui.h"
+#include "zigbee_probe.h"
+#include "zigbee_ui.h"
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+#include "matter_probe.h"
+#elif CONFIG_APP_PROFILE_ZIGBEE_HAP
+#include "hap_probe.h"
+#endif
 
 #define TAG "main"
 
@@ -78,6 +85,9 @@ extern "C" void app_main(void)
     if(Lvgl_lock(-1) == ESP_OK) {
         ProductionUi_Init(BuildProfileName());
         WifiUi_Init(!wifi.HasConfiguredNetwork());
+#if CONFIG_APP_PROFILE_ZIGBEE_PROBE
+        ZigbeeUi_Init();
+#endif
 		ui_ready = true;
     	Lvgl_unlock();
   	}
@@ -91,6 +101,13 @@ extern "C" void app_main(void)
         }
     }
     SystemTelemetry_Start(UpdateTelemetryUi);
+#if CONFIG_APP_PROFILE_ZIGBEE_PROBE
+    ESP_ERROR_CHECK_WITHOUT_ABORT(ZigbeeProbe_Start());
+#elif CONFIG_APP_PROFILE_ZIGBEE_MATTER
+    ESP_ERROR_CHECK_WITHOUT_ABORT(MatterProbe_Start());
+#elif CONFIG_APP_PROFILE_ZIGBEE_HAP
+    ESP_ERROR_CHECK_WITHOUT_ABORT(HapProbe_Start());
+#endif
 #if (Brightness_Test_EN == 1) 
     xTaskCreatePinnedToCore(Brightness_Test, "Brightness_Test", 3 * 1024, NULL, 3, NULL,0);
 #endif
