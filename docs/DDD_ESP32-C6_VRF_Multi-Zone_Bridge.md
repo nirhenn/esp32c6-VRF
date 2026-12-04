@@ -213,6 +213,14 @@ the hub only exposes the first endpoint, capture the interview and traffic and
 test an evidence-based Tuya multi-channel or `0xEF00` model. Never invent DP
 numbers or silently reduce the product to one Zigbee zone.
 
+Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) reserves custom DP IDs 101–160:
+four global inventory/CCM DPs and seven DPs for each of eight stable zone
+slots. The allocation, portal configuration, pairing, authorization, gateway
+conversion, panel behavior, and release gates are normative in
+[TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The DP model is
+approved, but neither a gateway-side DP↔ZCL mapping nor direct `0xEF00`
+transport is considered implemented until the exact M6 hardware gate passes.
+
 ### 7.2 Matter
 
 The Matter build is a native Matter bridge: endpoint 0 is the root, endpoint 1
@@ -287,7 +295,10 @@ progressive heap loss, and radio reconnect behavior.
   by a later read.
 - Six independent accessories appear in HAP or Matter.
 - The Zemismart M6 exposes six independent Zigbee zones, or the compatibility
-  gate records the precise evidenced Tuya work required.
+  gate records the precise evidenced Tuya work required. For the custom Tuya
+  product, the M6 must recognize the PID, create the subdevice, load the known
+  conversion configuration, and pass the minimal and multi-zone gates in the
+  Tuya product design.
 - UI and protocol callbacks never block on CCM I/O.
 - Wi-Fi, CCM, or gateway loss does not reset or freeze the panel.
 - No secrets appear in normal, debug, crash, or commissioning logs.

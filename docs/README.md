@@ -16,6 +16,9 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   profile build results, static memory margins, and runtime telemetry policy.
 - [Phase 2 protocol probes](PHASE_2_PROTOCOL_PROBES.md) — six-zone Zigbee,
   Matter, and HomeKit probe scope, commands, evidence, and hardware gates.
+- [Tuya Zigbee product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md) — Tuya portal
+  settings, the canonical 60-DP model, gateway conversion strategy, pairing,
+  authorization, panel operation, and release gates.
 - [Development workflow](DEVELOPMENT_WORKFLOW.md) — required issue, branch,
   verification, pull-request, review, and merge process.
 - [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,

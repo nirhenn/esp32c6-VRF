@@ -144,6 +144,13 @@ quality, and last report. `Leave network` is a separate destructive action.
 If all enabled endpoints do not appear separately, show compatibility status
 rather than claiming success merely because the radio joined.
 
+For the custom Tuya product, radio join is also insufficient. Completion
+requires the M6 to recognize the configured PID, create the Tuya subdevice,
+load the intended conversion configuration, and complete a command/report
+round trip. The Tuya/Smart Life panel requirements and unavailable-zone
+behavior are defined in
+[TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md).
+
 ### 7.2 Matter
 
 Show QR/manual code only in the commissioning flow. Display BLE advertising,

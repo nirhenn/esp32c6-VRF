@@ -90,8 +90,11 @@ Status: **in progress on `phase/2-protocol-probes`**
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
 3. Prove whether six standard thermostat endpoints appear independently.
-4. Build isolated HAP and Matter bridge probes with simulated six-zone state.
-5. Verify iPhone plus Apple TV behavior for HAP and Matter independently.
+4. Audit the custom Tuya product's hardware/authorization path, gateway
+   conversion editor, and panel support without releasing the product.
+5. Prove the minimal custom-DP path before expanding to the full 60-DP model.
+6. Build isolated HAP and Matter bridge probes with simulated six-zone state.
+7. Verify iPhone plus Apple TV behavior for HAP and Matter independently.
 
 Gate: reproducible command and report paths exist for each protocol. Tuya
 `0xEF00` or product mappings are added only from captured evidence.
@@ -115,6 +118,13 @@ Current implementation evidence:
   deadband, HVAC-mode, fan-mode, endpoint, index, and null-output boundaries.
 - Exact Zemismart interview results plus Matter and HAP Apple commissioning are
   still pending, so the Phase 2 gate is not complete.
+- Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) is defined in Developing state
+  with 60 custom DPs. Its exported IDs, types, directions, ranges, scales, and
+  enums are recorded in
+  [the Tuya product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md). Because Tuya
+  recommends at most 40 functions and does not publish ESP32-C6 as a supported
+  TuyaOS Zigbee platform, authorization, DP transport, panel behavior, and the
+  required stability test remain open Phase 2 gates.
 - Work is tracked through issue `#1` and focused issues `#2`–`#4`; branch,
   verification, PR review, and merge requirements are defined in
   [the development workflow](DEVELOPMENT_WORKFLOW.md).

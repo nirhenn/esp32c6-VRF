@@ -121,3 +121,27 @@ Tuya manufacturer cluster `0xEF00`, data points, or product-specific mappings
 must not be added based on expectation. They require a sanitized capture from
 the exact Zemismart gateway and a repeatable request/report mapping. Failed or
 partial interviews are evidence and remain attached to the relevant issue.
+
+## Tuya custom-product probe
+
+The portal product `esp32c6-vrf` (PID `v8k4nfzy`) has a canonical 60-DP
+definition covering four global fields and eight seven-DP zone blocks. The
+complete portal, DP, gateway, pairing, panel, authorization, and release design
+is [TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md).
+
+The definition does not by itself make the current standard-ZCL probe a Tuya
+device. Before adding all DPs, perform a controlled feasibility probe:
+
+1. confirm a documented ESP32-C6/third-party authorization route or select a
+   supported Tuya Zigbee coprocessor;
+2. place the PID in the Basic-cluster manufacturer-name attribute;
+3. configure evidenced gateway DP↔ZCL rules for CCM online and zone 1 power,
+   setpoint, current temperature, and mode;
+4. prove that the exact M6 creates a subdevice and passes bidirectional command
+   and report tests; and
+5. only then expand to six physical and eight simulated zone slots.
+
+The product remains unreleased. The 60-function count requires additional
+stability testing, and no license, credential, direct `0xEF00` frame, or
+manufacturer-specific mapping is permitted in source without its respective
+authorization or evidence gate.
