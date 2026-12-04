@@ -12,10 +12,12 @@ jobs:
   repository-and-host-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Repository safety preflight
         run: ./scripts/repository-preflight.sh
       - name: Shell syntax
-        run: for script in scripts/*.sh; do sh -n "$script"; done
+        run: ./scripts/check-shell-syntax.sh
       - name: Host model tests
         run: ./scripts/test-host.sh
