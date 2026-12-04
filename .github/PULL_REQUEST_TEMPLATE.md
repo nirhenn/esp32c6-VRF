@@ -8,7 +8,7 @@ Refs #
 
 - [ ] `./scripts/repository-preflight.sh`
 - [ ] `./scripts/test-host.sh`
-- [ ] `for script in scripts/*.sh; do sh -n "$script"; done`
+- [ ] `./scripts/check-shell-syntax.sh`
 - [ ] All affected profiles build successfully.
 - [ ] Image sizes and remaining OTA partition margin are recorded below.
 

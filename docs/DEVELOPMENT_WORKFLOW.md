@@ -34,6 +34,7 @@ request. Direct implementation commits to `main` are prohibited.
 The repository provides focused issue templates, a pull-request checklist, and
 a least-privilege GitHub Actions workflow. The workflow repeats the repository
 preflight, shell syntax checks, and host tests for every PR and push to `main`.
+The syntax checker uses each script's declared Bash or POSIX `sh` interpreter.
 Firmware builds remain explicit local checks because their pinned vendor SDKs
 and cross toolchains are intentionally not downloaded into a generic CI job.
 

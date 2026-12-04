@@ -99,7 +99,7 @@ Before staging or pushing, run the same safety checks used by pull-request CI:
 ```sh
 ./scripts/repository-preflight.sh
 ./scripts/test-host.sh
-for script in scripts/*.sh; do sh -n "$script"; done
+./scripts/check-shell-syntax.sh
 ```
 
 ## Connect to Wi-Fi
