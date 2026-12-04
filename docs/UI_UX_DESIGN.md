@@ -35,6 +35,10 @@ between HAP and Matter requires another firmware image and protocol reset.
 
 ### 3.1 Matter build
 
+This is the product-default Apple Home profile. Commissioning is directly
+between Apple Home and the ESP32-C6 over Matter; the Zemismart M6 remains only
+the separately configured Zigbee coordinator.
+
 1. Welcome and profile explanation.
 2. Matter QR/manual code and commissioning progress: BLE advertising,
    commissioner connected, Wi-Fi configured, fabric added, operational.
@@ -157,6 +161,11 @@ Show QR/manual code only in the commissioning flow. Display BLE advertising,
 commissioner connection, network provisioning, fabric addition, and operational
 states. Completion hides the code. Resetting fabrics/network is separate from
 Zigbee, CCM, and full reset.
+
+The UI must not describe or offer Zemismart-mediated Apple Home setup. If
+duplicate accessories appear through an M6 Matter bridge, diagnostics directs
+the user to isolate that external bridge path while preserving ESP32-C6 Matter
+fabrics and Zigbee pairing as separate reset scopes.
 
 ### 7.3 HomeKit
 

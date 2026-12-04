@@ -23,6 +23,12 @@ Three validated firmware profiles are built from the same source:
 - `zigbee-probe`: diagnostic Zigbee image used to capture and validate the
   gateway's interview, attributes, reports, and any required Tuya behavior.
 
+The product-default Apple ecosystem path is `zigbee-matter`: the ESP32-C6 is
+commissioned directly into Apple Home as a native Matter-over-Wi-Fi bridge.
+The Zemismart M6 is used only as the Zigbee coordinator and is not an Apple
+Home or Matter bridge for this product. `zigbee-hap` remains an optional
+alternative firmware profile, not the default Apple integration.
+
 Matter and HAP are separate builds because simultaneous Matter, HAP, Zigbee,
 Wi-Fi, CCM, and LVGL operation does not provide a safe RAM margin on this
 no-PSRAM ESP32-C6. Switching profiles requires serial flashing and an explicit
@@ -231,13 +237,13 @@ endpoint. Dynamic endpoint IDs are persisted and never reassigned. Missing
 zones remain present but unavailable. The descriptor parts list is updated
 when the user explicitly adds or removes a zone.
 
-The Zemismart M6 may also bridge paired Zigbee subdevices into Apple Home over
-Matter. A 2026-12-04 field observation found two nearby temperature
-accessories in Apple Home while the M6 was connected, but their identity has
-not yet been correlated to this device. If exact-hardware testing confirms the
-M6 bridge path, it is a supported deployment option rather than evidence that
-the ESP32-C6 native Matter bridge is complete. Setup must prevent users from
-commissioning both paths unintentionally and creating duplicate accessories.
+The Zemismart M6 may independently bridge paired Zigbee subdevices into Apple
+Home, and a 2026-12-04 field observation found two nearby temperature
+accessories while the M6 was connected. That path is not a supported product
+integration. It may be investigated only to identify and remove or isolate
+duplicate accessories. Acceptance requires commissioning this ESP32-C6
+directly, verifying its Matter node and six bridged zones in Apple Home, and
+proving operation without relying on an M6-provided Matter bridge.
 
 Matter owns Wi-Fi commissioning through BLE and QR/manual setup codes. Setup
 codes are per device, shown only during commissioning, and excluded from logs

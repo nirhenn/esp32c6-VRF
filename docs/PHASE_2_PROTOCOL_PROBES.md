@@ -69,11 +69,11 @@ Close this observation with a correlated test:
    units, latency, and direction in both Tuya/Smart Life and Apple Home; and
 5. repeat after an M6 and ESP32-C6 reboot to exclude a stale discovery entry.
 
-If correlation succeeds, retain the M6 Matter-bridge path as a supported
-deployment option. Native ESP32-C6 Matter remains a separate, optional path
-until product requirements explicitly remove it; the two paths must use
-different documented commissioning and reset flows to avoid duplicate Apple
-Home accessories.
+This observation is diagnostic only. The selected product architecture uses
+native Matter over Wi-Fi from the ESP32-C6 directly to Apple Home; it does not
+use the M6 as a Matter bridge. Correlation is still useful for identifying and
+removing or isolating duplicate accessories. Phase 2 Matter acceptance must
+pass with M6 Matter bridging absent or irrelevant to the commissioned device.
 
 ## Matter probe
 
@@ -84,6 +84,10 @@ reboots; callbacks validate types, ranges, HVAC modes, and a 2 °C setpoint
 deadband before updating the simulated model. Structured logs use
 `PHASE2_MATTER_ENDPOINT`, `PHASE2_MATTER_WRITE`,
 `PHASE2_MATTER_REPORT`, and `PHASE2_MATTER_COMMISSION`.
+
+This is the primary Apple Home path. The iPhone commissions the ESP32-C6
+Matter node directly over BLE and Wi-Fi; the Zemismart M6 participates only in
+the separate Zigbee path.
 
 ```sh
 ./scripts/build-profile.sh zigbee-matter build
