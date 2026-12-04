@@ -166,8 +166,9 @@ showed that ESP-Matter v1.5 assumed a legacy `nvs_keys` partition while this
 project uses HMAC-backed NVS. No boot loop occurred and no NVS, eFuse, or
 rollback data was erased. The corrective pinned SDK patch uses the registered
 HMAC security scheme's v2 APIs without disabling encryption or altering the
-partition table. The corrected clean-build checksum is recorded after the
-patch commit.
+partition table. The corrected clean build embeds source revision `ad917f1`
+and has SHA-256
+`6e6c611feb906e4c6ac32eddb8f742b5f2ae15d8418dec15483324ba249d2b35`.
 
 ## Native Matter exit validation
 
