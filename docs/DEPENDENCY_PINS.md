@@ -21,13 +21,13 @@ environment remain mandatory Phase 2 gates. If that probe finds a runtime
 incompatibility, the Matter external component may use 5.5.5 while the base
 and other profiles remain pinned to 5.5.6.
 
-ESP-Matter v1.5 initializes encrypted NVS by reading only a legacy `nvs_keys`
-partition. This project instead uses ESP-IDF's registered HMAC-backed NVS
-security scheme. The pinned compatibility patch
-`patches/esp-matter-v1.5-hmac-nvs.patch` changes only that initializer to read
-or generate keys through the registered scheme's v2 APIs; encryption remains
-enabled and no `nvs_keys` partition is added. `build-profile.sh` applies the
-patch idempotently to the exact pinned SDK, and composition checks prevent it
+ESP-Matter v1.5 and its pinned CHIP layer initialize encrypted NVS by reading
+only a legacy `nvs_keys` partition. This project instead uses ESP-IDF's
+registered HMAC-backed NVS security scheme. The pinned compatibility patches
+under `patches/` change only those two initializers to read or generate keys
+through the registered scheme's v2 APIs; encryption remains enabled and no
+`nvs_keys` partition is added. `build-profile.sh` applies both patches
+idempotently to the exact pinned SDKs, and composition checks prevent either
 from being omitted.
 
 The public Espressif HomeKit SDK does not publish a `release/v5.x` branch or a

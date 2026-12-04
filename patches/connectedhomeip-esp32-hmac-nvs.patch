@@ -1,0 +1,41 @@
+diff --git a/src/platform/ESP32/ConfigurationManagerImpl.cpp b/src/platform/ESP32/ConfigurationManagerImpl.cpp
+index 0e154e9bdf..529fff5bd9 100644
+--- a/src/platform/ESP32/ConfigurationManagerImpl.cpp
++++ b/src/platform/ESP32/ConfigurationManagerImpl.cpp
+@@ -72,25 +72,23 @@ CHIP_ERROR ConfigurationManagerImpl::Init()
+     nvs_sec_cfg_t cfg = {};
+     esp_err_t esp_err = ESP_FAIL;
+-
++
+-    const esp_partition_t * key_part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS_KEYS, NULL);
+-    if (key_part == NULL)
++    nvs_sec_scheme_t * scheme = nvs_flash_get_default_security_scheme();
++    if (scheme == nullptr)
+     {
+-        ChipLogError(DeviceLayer,
+-                     "CONFIG_NVS_ENCRYPTION is enabled, but no partition with subtype nvs_keys found in the partition table.");
++        ChipLogError(DeviceLayer, "No default NVS security scheme is registered");
+         err = MapConfigError(esp_err);
+         SuccessOrExit(err);
+     }
+-
++
+-    esp_err = nvs_flash_read_security_cfg(key_part, &cfg);
+-    if (esp_err == ESP_ERR_NVS_KEYS_NOT_INITIALIZED)
++    esp_err = nvs_flash_read_security_cfg_v2(scheme, &cfg);
++    if (esp_err != ESP_OK)
+     {
+-        ChipLogError(DeviceLayer, "NVS key partition empty");
+-        err = MapConfigError(esp_err);
+-        SuccessOrExit(err);
++        ChipLogProgress(DeviceLayer, "NVS security config unavailable; generating it with the registered scheme");
++        esp_err = nvs_flash_generate_keys_v2(scheme, &cfg);
+     }
+-    else if (esp_err != ESP_OK)
++    if (esp_err != ESP_OK)
+     {
+-        ChipLogError(DeviceLayer, "Failed to read NVS security cfg, err:0x%02x", esp_err);
++        ChipLogError(DeviceLayer, "Failed to obtain NVS security cfg, err:0x%02x", esp_err);
+         err = MapConfigError(esp_err);
+         SuccessOrExit(err);
+     }

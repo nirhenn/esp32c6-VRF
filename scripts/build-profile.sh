@@ -31,6 +31,13 @@ case "$PROFILE" in
             git -C "$ESP_MATTER_PATH" apply --check "$matter_nvs_patch"
             git -C "$ESP_MATTER_PATH" apply "$matter_nvs_patch"
         fi
+        chip_path="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip"
+        chip_nvs_patch="$PROJECT_ROOT/patches/connectedhomeip-esp32-hmac-nvs.patch"
+        chip_config="$chip_path/src/platform/ESP32/ConfigurationManagerImpl.cpp"
+        if ! grep -Fq 'nvs_flash_read_security_cfg_v2(scheme, &cfg)' "$chip_config"; then
+            git -C "$chip_path" apply --check "$chip_nvs_patch"
+            git -C "$chip_path" apply "$chip_nvs_patch"
+        fi
         # shellcheck disable=SC1090
         . "$ESP_MATTER_PATH/export.sh"
         ;;

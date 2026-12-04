@@ -162,13 +162,12 @@ remain ignored. Compilation completes the software implementation portion of
 issues `#2`–`#4`; it does not close their exact-hardware gates.
 
 The prior image with SHA-256 `9b6baab8…` is rejected: exact-hardware startup
-showed that ESP-Matter v1.5 assumed a legacy `nvs_keys` partition while this
-project uses HMAC-backed NVS. No boot loop occurred and no NVS, eFuse, or
-rollback data was erased. The corrective pinned SDK patch uses the registered
-HMAC security scheme's v2 APIs without disabling encryption or altering the
-partition table. The corrected clean build embeds source revision `ad917f1`
-and has SHA-256
-`6e6c611feb906e4c6ac32eddb8f742b5f2ae15d8418dec15483324ba249d2b35`.
+showed that both ESP-Matter v1.5 and its CHIP ESP32 layer assumed a legacy
+`nvs_keys` partition while this project uses HMAC-backed NVS. No boot loop
+occurred and no NVS, eFuse, or rollback data was erased. Corrective pinned SDK
+patches use the registered HMAC security scheme's v2 APIs without disabling
+encryption or altering the partition table. The corrected clean-build revision
+and checksum are recorded after both patch commits.
 
 ## Native Matter exit validation
 

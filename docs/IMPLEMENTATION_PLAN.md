@@ -120,9 +120,10 @@ Current implementation evidence:
   by excluding the bridge and Zigbee reset APIs.
 - The first exact-hardware Matter start exposed ESP-Matter v1.5's assumption
   that encrypted NVS always uses a legacy `nvs_keys` partition. The project
-  uses HMAC-backed NVS instead. A pinned, reproducible SDK compatibility patch
-  now uses ESP-IDF's registered security-scheme API without disabling
-  encryption, changing the partition table, or writing eFuses on this board.
+  uses HMAC-backed NVS instead. Pinned, reproducible ESP-Matter and CHIP
+  compatibility patches now use ESP-IDF's registered security-scheme API
+  without disabling encryption, changing the partition table, or writing
+  eFuses on this board.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,
