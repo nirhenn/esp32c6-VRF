@@ -49,7 +49,7 @@ device-specific state not present in Waveshare's generic recovery image.
 The initial backup has already been completed successfully. Repeating this
 step creates another safety copy; it does not modify the board.
 
-## Build a Phase 1 profile
+## Build a profile
 
 The project-local **ESP-IDF v5.5.6** toolchain is installed under ignored
 directories. Use the wrapper from any working directory:
@@ -82,6 +82,25 @@ RAM usage and the budget policy for later protocol integration.
 
 Dependencies declared in `main/idf_component.yml` are downloaded by the ESP-IDF
 component manager on the first configure/build.
+
+Run the host-side model tests before building firmware:
+
+```sh
+./scripts/test-host.sh
+```
+
+All development is issue-backed and delivered through a reviewed pull request;
+direct implementation commits to `main` are prohibited. See the
+[`development workflow`](docs/DEVELOPMENT_WORKFLOW.md) for the required branch,
+verification, security scan, review, and merge steps.
+
+Before staging or pushing, run the same safety checks used by pull-request CI:
+
+```sh
+./scripts/repository-preflight.sh
+./scripts/test-host.sh
+for script in scripts/*.sh; do sh -n "$script"; done
+```
 
 ## Connect to Wi-Fi
 

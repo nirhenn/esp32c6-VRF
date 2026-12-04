@@ -14,6 +14,10 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   compatibility decisions.
 - [Phase 1 resource baseline](PHASE_1_RESOURCE_BASELINE.md) — reproducible
   profile build results, static memory margins, and runtime telemetry policy.
+- [Phase 2 protocol probes](PHASE_2_PROTOCOL_PROBES.md) — six-zone Zigbee,
+  Matter, and HomeKit probe scope, commands, evidence, and hardware gates.
+- [Development workflow](DEVELOPMENT_WORKFLOW.md) — required issue, branch,
+  verification, pull-request, review, and merge process.
 - [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,
   status, diagnostics, and recovery interaction design.
 - [Recovery and rollback](RECOVERY_AND_ROLLBACK.md) — verified image

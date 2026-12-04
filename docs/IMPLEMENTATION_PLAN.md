@@ -85,6 +85,8 @@ Recorded evidence:
 
 ## Phase 2 — independent protocol probes
 
+Status: **in progress on `phase/2-protocol-probes`**
+
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
 3. Prove whether six standard thermostat endpoints appear independently.
@@ -93,6 +95,29 @@ Recorded evidence:
 
 Gate: reproducible command and report paths exist for each protocol. Tuya
 `0xEF00` or product mappings are added only from captured evidence.
+
+Current implementation evidence:
+
+- The real ESP Zigbee SDK 2.1.0 stack builds for ESP32-C6 with six thermostat
+  endpoints (10–15), bounded writes, join/reset UI, structured write/join/report
+  logs, and deterministic simulated zone state. The application is `0x1a2e50`
+  bytes and leaves `0x35d1b0` bytes (67%) free in each 5 MiB OTA slot.
+- The isolated Matter profile builds an aggregator plus six persistent dynamic
+  bridged thermostat endpoints. Its application is `0x2231c0` bytes and leaves
+  `0x2dce40` bytes (57%) free. It deliberately uses development example DAC
+  and commissioning data, so it is not a production image.
+- The isolated HAP profile builds a bridge plus six stable-AID thermostat
+  accessories. Its application is `0x164b20` bytes and leaves `0x39b4e0`
+  bytes (72%) free. Runtime startup fails closed unless a valid, non-prohibited
+  setup code and uppercase alphanumeric setup ID exist only in the ignored
+  profile `sdkconfig`.
+- Host tests cover six stable endpoint identities plus temperature, setpoint,
+  deadband, HVAC-mode, fan-mode, endpoint, index, and null-output boundaries.
+- Exact Zemismart interview results plus Matter and HAP Apple commissioning are
+  still pending, so the Phase 2 gate is not complete.
+- Work is tracked through issue `#1` and focused issues `#2`–`#4`; branch,
+  verification, PR review, and merge requirements are defined in
+  [the development workflow](DEVELOPMENT_WORKFLOW.md).
 
 ## Phase 3 — bounded multi-zone state core
 
