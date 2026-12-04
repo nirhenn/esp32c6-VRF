@@ -153,7 +153,7 @@ Recorded with ESP-IDF v5.5.6 on 2026-12-04:
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x25aae0` | `0x2a5520` (53%) |
+| `zigbee-matter` | `0x25a9b0` | `0x2a5650` (53%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
@@ -166,8 +166,9 @@ showed that both ESP-Matter v1.5 and its CHIP ESP32 layer assumed a legacy
 `nvs_keys` partition while this project uses HMAC-backed NVS. No boot loop
 occurred and no NVS, eFuse, or rollback data was erased. Corrective pinned SDK
 patches use the registered HMAC security scheme's v2 APIs without disabling
-encryption or altering the partition table. The corrected clean-build revision
-and checksum are recorded after both patch commits.
+encryption or altering the partition table. The corrected clean build embeds
+source revision `9ee96bd` and has SHA-256
+`d3cb71b7115b2f458ab3edc92541734e8903c02c0910464139b6cc1362c6747b`.
 
 ## Native Matter exit validation
 

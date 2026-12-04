@@ -112,7 +112,7 @@ Current implementation evidence:
   bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
 - The dual-stack Zigbee plus Matter profile builds an aggregator plus six
   persistent dynamic bridged thermostat endpoints. Its application is
-  `0x25aae0` bytes and leaves `0x2a5520` bytes (53%) free. Matter exclusively
+  `0x25a9b0` bytes and leaves `0x2a5650` bytes (53%) free. Matter exclusively
   owns the Wi-Fi lifecycle. It deliberately uses development example DAC and
   commissioning data, so it is not a production image. It now exposes a
   commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
