@@ -203,11 +203,16 @@ esp_err_t WifiManager::Scan()
 
     wifi_scan_config_t config = {};
     config.show_hidden = false;
+    config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    config.scan_time.active.min = 120;
+    config.scan_time.active.max = 500;
+    ESP_LOGI(kTag, "Starting active 2.4 GHz Wi-Fi scan");
     esp_err_t err = esp_wifi_scan_start(&config, false);
     if (err != ESP_OK) {
         std::lock_guard<std::mutex> lock(mutex_);
         scanning_ = false;
         message_ = "Could not start Wi-Fi scan";
+        ESP_LOGE(kTag, "Wi-Fi scan start failed: %s", esp_err_to_name(err));
     }
     return err;
 }
@@ -391,16 +396,42 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
 {
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_SCAN_DONE) {
         uint16_t count = 0;
-        esp_wifi_scan_get_ap_num(&count);
+        esp_err_t err = esp_wifi_scan_get_ap_num(&count);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "Reading Wi-Fi scan count failed: %s",
+                     esp_err_to_name(err));
+            std::lock_guard<std::mutex> lock(mutex_);
+            networks_.clear();
+            scanning_ = false;
+            ++scan_generation_;
+            message_ = "Could not read Wi-Fi scan results";
+            return;
+        }
+
+        const uint16_t scanned_count = count;
         std::vector<wifi_ap_record_t> records(count);
         if (count > 0) {
-            esp_wifi_scan_get_ap_records(&count, records.data());
+            err = esp_wifi_scan_get_ap_records(&count, records.data());
+            if (err != ESP_OK) {
+                ESP_LOGE(kTag, "Reading Wi-Fi scan records failed: %s",
+                         esp_err_to_name(err));
+                std::lock_guard<std::mutex> lock(mutex_);
+                networks_.clear();
+                scanning_ = false;
+                ++scan_generation_;
+                message_ = "Could not read Wi-Fi scan results";
+                return;
+            }
+            records.resize(count);
         }
 
         std::vector<WifiNetwork> networks;
         networks.reserve(count);
         for (const auto &record : records) {
-            std::string ssid(reinterpret_cast<const char *>(record.ssid));
+            const char *ssid_bytes =
+                reinterpret_cast<const char *>(record.ssid);
+            std::string ssid(
+                ssid_bytes, strnlen(ssid_bytes, sizeof(record.ssid)));
             if (ssid.empty() || !IsSupportedAuthMode(record.authmode)) {
                 continue;
             }
@@ -427,7 +458,16 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
         networks_ = std::move(networks);
         scanning_ = false;
         ++scan_generation_;
-        message_ = networks_.empty() ? "No networks found" : "Select a network";
+        if (!networks_.empty()) {
+            message_ = "Select a network";
+        } else if (scanned_count == 0) {
+            message_ = "No 2.4 GHz networks found";
+        } else {
+            message_ = "No WPA2/WPA3 networks found";
+        }
+        ESP_LOGI(kTag, "Wi-Fi scan complete: scanned=%u supported=%u",
+                 static_cast<unsigned>(scanned_count),
+                 static_cast<unsigned>(networks_.size()));
         return;
     }
 

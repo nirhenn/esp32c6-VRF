@@ -142,6 +142,10 @@ void RefreshNetworkList(const WifiSnapshot &snapshot)
             LV_EVENT_CLICKED,
             &g_visible_networks[index]);
     }
+
+    if (snapshot.networks.empty() && !snapshot.scanning) {
+        lv_list_add_text(g_network_list, snapshot.message.c_str());
+    }
 }
 
 void OpenSetupPanel(lv_event_t *)
