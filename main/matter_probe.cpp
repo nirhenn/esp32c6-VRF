@@ -1,6 +1,7 @@
 #include "matter_probe.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -9,6 +10,7 @@
 #include "esp_matter_bridge.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <app/server/Server.h>
 #include <platform/CHIPDeviceLayer.h>
 
 #include "simulated_zones.h"
@@ -29,8 +31,34 @@ struct ZoneContext {
 };
 
 std::array<ZoneContext, kPhase2ZoneCount> g_zones = {};
+std::atomic<MatterProbeState> g_state{MatterProbeState::kStarting};
+std::atomic<uint8_t> g_fabric_count{0};
+std::atomic<uint16_t> g_aggregator_endpoint{0};
+std::array<std::atomic<uint16_t>, kPhase2ZoneCount> g_zone_endpoints = {};
+std::atomic<bool> g_started{false};
 
 using namespace esp_matter;
+
+uint8_t CurrentFabricCount()
+{
+    const std::size_t count =
+        chip::Server::GetInstance().GetFabricTable().FabricCount();
+    return static_cast<uint8_t>(count > UINT8_MAX ? UINT8_MAX : count);
+}
+
+void RefreshOperationalState()
+{
+    const uint8_t fabric_count = CurrentFabricCount();
+    g_fabric_count.store(fabric_count);
+    g_state.store(fabric_count == 0 ? MatterProbeState::kCommissionable
+                                   : MatterProbeState::kOperational);
+}
+
+esp_err_t FailStart(esp_err_t error)
+{
+    g_state.store(MatterProbeState::kFailed);
+    return error;
+}
 
 esp_err_t AttributeUpdate(attribute::callback_type_t type, uint16_t endpoint_id,
                           uint32_t cluster_id, uint32_t attribute_id,
@@ -115,13 +143,28 @@ void MatterEvent(const ChipDeviceEvent *event, intptr_t)
 {
     switch (event->Type) {
         case chip::DeviceLayer::DeviceEventType::kCommissioningSessionStarted:
+            g_state.store(MatterProbeState::kPairing);
             ESP_LOGI(kTag, "PHASE2_MATTER_COMMISSION state=started");
             break;
+        case chip::DeviceLayer::DeviceEventType::kCommissioningSessionStopped:
+            RefreshOperationalState();
+            ESP_LOGI(kTag, "PHASE2_MATTER_COMMISSION state=stopped fabrics=%u",
+                     g_fabric_count.load());
+            break;
         case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
-            ESP_LOGI(kTag, "PHASE2_MATTER_COMMISSION state=complete");
+            RefreshOperationalState();
+            ESP_LOGI(kTag, "PHASE2_MATTER_COMMISSION state=complete fabrics=%u",
+                     g_fabric_count.load());
             break;
         case chip::DeviceLayer::DeviceEventType::kFailSafeTimerExpired:
+            RefreshOperationalState();
             ESP_LOGW(kTag, "PHASE2_MATTER_COMMISSION state=failed");
+            break;
+        case chip::DeviceLayer::DeviceEventType::kFabricCommitted:
+        case chip::DeviceLayer::DeviceEventType::kFabricRemoved:
+            RefreshOperationalState();
+            ESP_LOGI(kTag, "PHASE2_MATTER_FABRICS count=%u",
+                     g_fabric_count.load());
             break;
         case chip::DeviceLayer::DeviceEventType::kBLEDeinitialized:
             ESP_LOGI(kTag, "PHASE2_MATTER_BLE state=released");
@@ -177,33 +220,43 @@ void ReportTask(void *)
 
 esp_err_t MatterProbe_Start()
 {
+    g_state.store(MatterProbeState::kStarting);
+    g_fabric_count.store(0);
+    g_aggregator_endpoint.store(0);
+    g_started.store(false);
+    for (auto &endpoint : g_zone_endpoints) {
+        endpoint.store(0);
+    }
+
     node::config_t node_config;
     node_t *node = node::create(&node_config, AttributeUpdate, nullptr);
     if (node == nullptr) {
-        return ESP_ERR_NO_MEM;
+        return FailStart(ESP_ERR_NO_MEM);
     }
 
     endpoint::aggregator::config_t aggregator_config;
     endpoint_t *aggregator = endpoint::aggregator::create(
         node, &aggregator_config, ENDPOINT_FLAG_NONE, nullptr);
     if (aggregator == nullptr) {
-        return ESP_ERR_NO_MEM;
+        return FailStart(ESP_ERR_NO_MEM);
     }
     const uint16_t aggregator_id = endpoint::get_id(aggregator);
+    g_aggregator_endpoint.store(aggregator_id);
 
     esp_err_t result = esp_matter::start(MatterEvent);
     if (result != ESP_OK) {
-        return result;
+        return FailStart(result);
     }
+    g_started.store(true);
     result = esp_matter_bridge::initialize(node, AddThermostatType);
     if (result != ESP_OK) {
-        return result;
+        return FailStart(result);
     }
 
     std::array<uint16_t, MAX_BRIDGED_DEVICE_COUNT> saved_endpoints = {};
     result = esp_matter_bridge::get_bridged_endpoint_ids(saved_endpoints.data());
     if (result != ESP_OK) {
-        return result;
+        return FailStart(result);
     }
 
     for (std::size_t index = 0; index < kPhase2ZoneCount; ++index) {
@@ -218,12 +271,13 @@ esp_err_t MatterProbe_Start()
                 &g_zones[index]);
         }
         if (device == nullptr) {
-            return ESP_ERR_NO_MEM;
+            return FailStart(ESP_ERR_NO_MEM);
         }
         g_zones[index].matter_endpoint = endpoint::get_id(device->endpoint);
+        g_zone_endpoints[index].store(g_zones[index].matter_endpoint);
         result = endpoint::enable(device->endpoint);
         if (result != ESP_OK) {
-            return result;
+            return FailStart(result);
         }
         ESP_LOGI(kTag, "PHASE2_MATTER_ENDPOINT zone=%u endpoint=%u parent=%u",
                  static_cast<unsigned>(index + 1),
@@ -232,8 +286,48 @@ esp_err_t MatterProbe_Start()
 
     if (xTaskCreate(ReportTask, "matter_report", 4096, nullptr, 3, nullptr) !=
         pdPASS) {
-        return ESP_ERR_NO_MEM;
+        return FailStart(ESP_ERR_NO_MEM);
+    }
+    {
+        // Matter has started its own task by this point. Protect the fabric
+        // table read performed from the application startup task.
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        RefreshOperationalState();
     }
     ESP_LOGI(kTag, "PHASE2_MATTER_READY aggregator=%u zones=6", aggregator_id);
     return ESP_OK;
+}
+
+MatterProbeSnapshot MatterProbe_GetSnapshot()
+{
+    MatterProbeSnapshot snapshot = {
+        .state = g_state.load(),
+        .fabric_count = g_fabric_count.load(),
+        .aggregator_endpoint = g_aggregator_endpoint.load(),
+        .zone_endpoints = {},
+    };
+    for (std::size_t index = 0; index < snapshot.zone_endpoints.size(); ++index) {
+        snapshot.zone_endpoints[index] = g_zone_endpoints[index].load();
+    }
+    return snapshot;
+}
+
+esp_err_t MatterProbe_FactoryReset()
+{
+    if (!g_started.load() || !esp_matter::is_started()) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    // esp_matter::factory_reset() clears the Matter KVS and schedules a reboot.
+    // Do not call esp_matter_bridge::factory_reset(): the bridge namespace holds
+    // the stable dynamic endpoint IDs. Zigbee and application NVS are separate.
+    ESP_LOGW(kTag,
+             "PHASE2_MATTER_RESET scope=fabrics,matter_wifi preserve=bridge_ids,zigbee,app");
+    g_state.store(MatterProbeState::kStarting);
+    g_fabric_count.store(0);
+    const esp_err_t result = esp_matter::factory_reset();
+    if (result != ESP_OK) {
+        g_state.store(MatterProbeState::kFailed);
+    }
+    return result;
 }

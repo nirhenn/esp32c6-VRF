@@ -55,6 +55,14 @@ and cross toolchains are intentionally not downloaded into a generic CI job.
 
 Phase 2 is developed on `phase/2-protocol-probes` and tracked by GitHub issue
 `#1`, with focused issues `#2` (Zigbee), `#3` (Matter), and `#4` (HomeKit HAP).
-Its PR remains draft until repeatable probe builds exist. Exact Zemismart and
-Apple interoperability results are recorded as hardware gates, not assumed
-from successful builds.
+PR `#5` remains open until direct native-Matter commissioning, six-zone
+independence, reporting, reboot persistence, scoped reset, recommissioning,
+and soak validation pass on the exact hardware. The observed Zigbee join on
+channel 15 closes only radio/network admission. Tuya module interoperability
+remains a separate product issue, and native HAP is optional backlog. Hardware
+results are recorded as evidence, never inferred from successful builds.
+
+After the Matter gate passes, repeat code/security review, obtain non-author
+approval, and merge PR `#5`. Then create the Phase 3 umbrella issue and branch
+`phase/3-zone-state-core` from the updated `main`; do not branch Phase 3 from
+the unmerged Phase 2 work.

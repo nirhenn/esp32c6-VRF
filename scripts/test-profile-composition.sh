@@ -33,6 +33,19 @@ done
 
 require_text "$main_file" 'esp_err_t result = MatterProbe_Start();' \
     "Matter profile must start Matter"
+require_text "$cmake_file" '"matter_probe.cpp" "matter_ui.cpp"' \
+    "Matter profile must include its probe and touchscreen panel"
+require_text "$main_file" 'MatterUi_Init();' \
+    "Matter profile must initialize its touchscreen panel"
+require_text "$PROJECT_ROOT/main/matter_ui.cpp" \
+    'constexpr uint32_t kResetHoldMilliseconds = 3000;' \
+    "Matter reset must require a continuous three-second hold"
+require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
+    'esp_matter::factory_reset();' \
+    "Matter reset must use the scoped ESP-Matter factory reset"
+require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
+    'Do not call esp_matter_bridge::factory_reset()' \
+    "Matter reset must preserve stable bridge endpoint identities"
 require_text "$main_file" 'esp_err_t result = HapProbe_Start();' \
     "HAP profile must start HAP"
 require_text "$main_file" 'return ZigbeeProbe_Start();' \

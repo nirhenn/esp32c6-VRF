@@ -6,6 +6,8 @@ Phase 2 evaluates Zigbee alone and two explicit dual-stack builds: Zigbee plus
 Matter over Wi-Fi, and Zigbee plus HomeKit HAP over Wi-Fi. They remain separate
 firmware profiles before they are connected to the CCM state core. All profiles
 use six deterministic simulated zones. No probe controls a real air conditioner.
+Native Matter is the required Apple path for the Phase 2 exit. Native HAP is an
+optional follow-up and is not a dependency of the Phase 3 state core.
 
 ## Zigbee probe
 
@@ -46,7 +48,16 @@ reboots; it does not erase Wi-Fi or the application configuration.
 For each interview, record the hub model/firmware, endpoint, clusters,
 presentation name/type, write request, returned status, resulting attribute
 report, and timestamp. Sanitize captures before publication. Six independent
-hub controls and bidirectional writes/reports are still an exact-hardware gate.
+hub controls and bidirectional writes/reports remain product-compatibility
+evidence, but they do not block the protocol-neutral Phase 3 state core.
+
+On 2026-12-04 the exact board joined the Zemismart M6 on channel 15 and the
+touchscreen reported `joined ch 15`. This passes native-radio operation and
+network admission. Tuya/Smart Life did not create a subdevice. That result is
+expected for this standard-ZCL probe: it has neither an authorized Tuya module
+nor the custom product's module firmware and PID path. It must not be treated
+as proof of Tuya product presentation and must not be “fixed” with guessed
+`0xEF00` frames.
 
 ### Unidentified Apple Home nearby accessories
 
@@ -73,7 +84,10 @@ thermostat endpoints. Dynamic endpoint IDs are stored and resumed across
 reboots; callbacks validate types, ranges, HVAC modes, and a 2 °C setpoint
 deadband before updating the simulated model. Structured logs use
 `PHASE2_MATTER_ENDPOINT`, `PHASE2_MATTER_WRITE`,
-`PHASE2_MATTER_REPORT`, and `PHASE2_MATTER_COMMISSION`.
+`PHASE2_MATTER_REPORT`, and `PHASE2_MATTER_COMMISSION`. A read-only snapshot
+reports commissioning state, fabric count, aggregator endpoint, and all six
+zone endpoint IDs. The Matter-only touchscreen panel shows `ready to pair`,
+`pairing`, `paired`, or `error`.
 
 This is the primary Apple Home path. The iPhone commissions the ESP32-C6
 Matter node directly over BLE and Wi-Fi; the Zemismart M6 participates only in
@@ -89,6 +103,17 @@ product. Production attestation, commissioning data, certificate custody, and
 Secure Cert provisioning remain Phase 8 hardening work. The ESP-Matter v1.5
 tree also emits a known duplicate `SEC_CERT_DAC_PROVIDER` Kconfig warning; the
 selected build still resolves to the example provider.
+
+**Reset Matter** requires a consequence dialog followed by a continuous
+three-second hold. It invokes only `esp_matter::factory_reset()`, clearing
+Matter fabrics and Matter-managed Wi-Fi before reboot. It deliberately does
+not invoke the bridge factory reset, so stored dynamic endpoint IDs remain;
+Zigbee network state, CCM/application settings, and unrelated NVS are outside
+the reset scope. This separation must still be verified on the exact hardware.
+
+Commissioning QR/manual data is development-only. Obtain it from the local
+serial session, do not paste it into issues or PR evidence, and never commit an
+unsanitized serial capture.
 
 Successful compilation is not interoperability evidence. Issue `#3` remains
 open until this exact board is commissioned through an iPhone and Apple TV,
@@ -116,10 +141,10 @@ in the local development image and must not be published, logged, committed,
 or reused for production. With missing or malformed credentials the HAP stack
 does not start. Partial accessory construction also fails closed.
 
-Issue `#4` remains open until native HAP is paired independently in Apple Home,
-all six accessories are exercised, AIDs survive reboot, and removal/reset
-behavior is recorded. Commercial native HomeKit distribution remains subject
-to Apple's current program and product requirements.
+Issue `#4` remains an optional backlog item for independent native-HAP
+validation. It does not block Phase 3 or substitute for the required native
+Matter validation. Commercial native HomeKit distribution remains subject to
+Apple's current program and product requirements.
 
 ## Build evidence
 
@@ -128,13 +153,38 @@ Recorded with ESP-IDF v5.5.6 on 2026-12-04:
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x259da0` | `0x2a6260` (53%) |
+| `zigbee-matter` | `0x25aa20` | `0x2a55e0` (53%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
 components, build trees, `sdkconfig` files, setup data, and controller state
 remain ignored. Compilation completes the software implementation portion of
 issues `#2`–`#4`; it does not close their exact-hardware gates.
+
+The Phase 2 exit build has SHA-256
+`f9135d8b0c616badf7e07fd59d780cba04cbcdcc1e91fb551b4270334ad7fea9`.
+This checksum identifies the pre-validation development image; a later source
+correction requires a new build and checksum.
+
+## Native Matter exit validation
+
+PR `#5` remains open until all required native-Matter checks pass:
+
+1. verify rollback and read-only eFuse state, then flash without erasing NVS;
+2. observe `PHASE2_MATTER_READY`, six distinct endpoint IDs, a stable runtime,
+   and Zigbee rejoin on channel 15;
+3. commission directly in Apple Home using only the private local payload;
+4. prove six independently writable thermostats and at least two 60-second
+   simulated-temperature report cycles;
+5. power-cycle and prove fabric, names, and endpoint IDs persist;
+6. run the scoped touchscreen reset and prove Matter fabric/Wi-Fi removal while
+   Zigbee and unrelated settings remain;
+7. recommission and complete a minimum 15-minute post-commission soak; and
+8. publish only sanitized heap, stack, reset-reason, watchdog, endpoint, and
+   command/report evidence.
+
+Fewer than six Apple thermostats, repeated commissioning failure, endpoint-ID
+drift, a boot loop, or loss of Zigbee state on Matter reset keeps PR `#5` open.
 
 The 2026-12-04 review also verified that both ecosystem profiles compile and
 start the native Zigbee stack, that Matter exclusively owns its Wi-Fi lifecycle,
@@ -171,6 +221,10 @@ protocol between the host MCU and module. Therefore:
 4. prove that the exact M6 creates a subdevice and passes bidirectional command
    and report tests; and
 5. only then expand to six physical and eight simulated zone slots.
+
+This authorized-module path remains a product compatibility and release gate,
+not a Phase 3 dependency. Do not retry PID-only firmware changes or guessed
+manufacturer frames.
 
 The product remains unreleased. The 60-function count requires additional
 stability testing, and no license, credential, firmware key, direct `0xEF00`

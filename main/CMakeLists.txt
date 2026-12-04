@@ -23,7 +23,7 @@ set(app_private_requirements
 set(app_private_include_dirs ".")
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
-    list(APPEND app_sources "matter_probe.cpp")
+    list(APPEND app_sources "matter_probe.cpp" "matter_ui.cpp")
 elseif("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-hap")
     list(APPEND app_sources "hap_probe.cpp")
     list(APPEND app_private_requirements esp_hap_core esp_hap_apple_profiles)

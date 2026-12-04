@@ -21,6 +21,7 @@
 #include "zigbee_ui.h"
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
+#include "matter_ui.h"
 #elif CONFIG_APP_PROFILE_ZIGBEE_HAP
 #include "hap_probe.h"
 #endif
@@ -135,6 +136,9 @@ extern "C" void app_main(void)
     bool ui_ready = false;
     if(Lvgl_lock(-1) == ESP_OK) {
         ProductionUi_Init(BuildProfileName());
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+        MatterUi_Init();
+#endif
 #if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
         WifiUi_Init(!wifi.HasConfiguredNetwork());
 #endif
