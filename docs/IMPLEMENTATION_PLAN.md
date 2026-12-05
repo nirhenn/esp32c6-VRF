@@ -112,7 +112,7 @@ Current implementation evidence:
   bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
 - The dual-stack Zigbee plus Matter profile builds an aggregator plus six
   persistent dynamic bridged thermostat endpoints. Its application is
-  `0x24d9a0` bytes and leaves `0x2b2660` bytes (54%) free. Matter exclusively
+  `0x24da40` bytes and leaves `0x2b25c0` bytes (54%) free. Matter exclusively
   owns the Wi-Fi lifecycle. It deliberately uses development example DAC and
   commissioning data, so it is not a production image. It now exposes a
   commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
@@ -129,9 +129,12 @@ Current implementation evidence:
   internal RAM and rebooted. The Matter profile now excludes SoftAP and the
   pinned CHIP station helper discards legacy AP/APSTA state; Matter continues
   to commission over BLE into Wi-Fi station mode.
-- The resulting clean station-only validation image embeds source revision
-  `5ce1440` and has SHA-256
-  `72be4e4befaf7c9c09d1933c87f892faf63b54d949ddbf561db5d04693f568e0`.
+- Station-only startup exposed a second internal-RAM limit in AES DMA setup.
+  The profile now uses ESP-IDF's recommended dynamic Wi-Fi transmit buffers
+  for a non-PSRAM target, reserves one BLE commissioning link, and halves only
+  the Matter profile's display DMA buffer. The corrected image embeds source
+  revision `8b45fea` and has SHA-256
+  `25fc9456dc758b250b6075e5bdbc64bd7676b72913ac187da699649964ccb7f3`.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

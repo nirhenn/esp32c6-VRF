@@ -148,12 +148,12 @@ Apple's current program and product requirements.
 
 ## Build evidence
 
-Recorded with ESP-IDF v5.5.6 on 2026-12-04:
+Recorded with ESP-IDF v5.5.6 on 2026-12-05:
 
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x24d9a0` | `0x2b2660` (54%) |
+| `zigbee-matter` | `0x24da40` | `0x2b25c0` (54%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
@@ -177,6 +177,14 @@ mode before Wi-Fi starts. Matter commissioning remains BLE to Wi-Fi station.
 The clean station-only validation image embeds source revision `5ce1440`, is
 `0x24d9a0` bytes, and has SHA-256
 `72be4e4befaf7c9c09d1933c87f892faf63b54d949ddbf561db5d04693f568e0`.
+That image is rejected: station-only startup reached the CHIP server but AES
+DMA descriptor allocation exhausted fragmented internal RAM and aborted.
+Cryptography remains unchanged. The corrected profile uses dynamic Wi-Fi
+transmit buffers as recommended by ESP-IDF on targets without PSRAM, reserves
+one BLE commissioning connection, and reduces only the Matter display's DMA
+buffer and LVGL task stack. The clean image embeds source revision `8b45fea`,
+is `0x24da40` bytes, and has SHA-256
+`25fc9456dc758b250b6075e5bdbc64bd7676b72913ac187da699649964ccb7f3`.
 
 ## Native Matter exit validation
 
