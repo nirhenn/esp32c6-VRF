@@ -69,6 +69,13 @@ esp_err_t StartSelectedProfile()
     if (result != ESP_OK) {
         return result;
     }
+    ESP_LOGI(TAG,
+             "PRE_ZIGBEE_MEMORY free=%u internal=%u dma=%u largest_dma=%u",
+             static_cast<unsigned>(esp_get_free_heap_size()),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)),
+             static_cast<unsigned>(
+                 heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
     return ZigbeeProbe_Start();
 #elif CONFIG_APP_PROFILE_ZIGBEE_HAP
     esp_err_t result = HapProbe_Start();

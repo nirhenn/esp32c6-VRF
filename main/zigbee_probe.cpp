@@ -366,6 +366,9 @@ bool AppSignalHandler(const ezb_app_signal_t *signal)
     return true;
 }
 
+void SteeringRetryTask(void *);
+void SimulatedReportTask(void *);
+
 void ZigbeeMainTask(void *)
 {
     ESP_ERROR_CHECK(esp_coex_wifi_i154_enable());
@@ -381,6 +384,26 @@ void ZigbeeMainTask(void *)
         ezb_app_signal_add_handler(AppSignalHandler)));
     ESP_ERROR_CHECK(RegisterDevice());
     ESP_ERROR_CHECK(esp_zigbee_start(false));
+    TaskHandle_t retry_task = nullptr;
+    TaskHandle_t report_task = nullptr;
+    if (xTaskCreate(SteeringRetryTask, "zigbee_retry", 3072, nullptr, 3,
+                    &retry_task) != pdPASS ||
+        xTaskCreate(SimulatedReportTask, "zigbee_report", 3072, nullptr, 3,
+                    &report_task) != pdPASS) {
+        if (retry_task != nullptr) {
+            vTaskDelete(retry_task);
+        }
+        if (report_task != nullptr) {
+            vTaskDelete(report_task);
+        }
+        ESP_LOGE(kTag, "Passive Zigbee worker allocation failed");
+        xEventGroupSetBits(g_start_events, kStartFailed);
+        esp_zigbee_stop();
+        esp_zigbee_deinit();
+        g_started.store(false);
+        vTaskDelete(nullptr);
+        return;
+    }
     ESP_LOGI(kTag, "PHASE2_ZB_READY role=zed sleepy=false endpoints=10-15");
     xEventGroupSetBits(g_start_events, kStartReady);
     esp_zigbee_launch_mainloop();
@@ -475,28 +498,12 @@ esp_err_t ZigbeeProbe_Start()
     xEventGroupClearBits(g_start_events, kStartReady | kStartFailed);
 
     TaskHandle_t main_task = nullptr;
-    TaskHandle_t retry_task = nullptr;
-    TaskHandle_t report_task = nullptr;
-    BaseType_t created = xTaskCreate(SteeringRetryTask, "zigbee_retry", 3072,
-                                     nullptr, 3, &retry_task);
+    // The passive retry/report workers are intentionally allocated only after
+    // the Zigbee core has reserved its internal-memory tables. Reserving their
+    // stacks first can starve esp_zigbee_init() in the Matter dual-stack image.
+    BaseType_t created = xTaskCreate(ZigbeeMainTask, "zigbee_main", 4096,
+                                     nullptr, 5, &main_task);
     if (created != pdPASS) {
-        g_started.store(false);
-        return ESP_ERR_NO_MEM;
-    }
-    created = xTaskCreate(SimulatedReportTask, "zigbee_report", 3072, nullptr,
-                          3, &report_task);
-    if (created != pdPASS) {
-        vTaskDelete(retry_task);
-        g_started.store(false);
-        return ESP_ERR_NO_MEM;
-    }
-    // Start the stack only after all passive workers have been allocated. This
-    // keeps an allocation failure from leaving a partially initialized radio.
-    created = xTaskCreate(ZigbeeMainTask, "zigbee_main", 6144, nullptr, 5,
-                          &main_task);
-    if (created != pdPASS) {
-        vTaskDelete(report_task);
-        vTaskDelete(retry_task);
         g_started.store(false);
         return ESP_ERR_NO_MEM;
     }

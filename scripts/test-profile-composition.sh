@@ -70,6 +70,15 @@ require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
 require_text "$PROJECT_ROOT/components/app_bsp/lvgl_bsp.cpp" \
     'disp_cfg.profile.buffer_height = 20;' \
     "Matter display DMA buffer must preserve cryptographic DMA headroom"
+require_text "$PROJECT_ROOT/sdkconfig.defaults" \
+    'CONFIG_LV_MEM_SIZE=40960' \
+    "LVGL pool must preserve dual-stack internal RAM"
+require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
+    'CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6' \
+    "Matter Wi-Fi RX buffers must match the BA window"
+require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
+    'xTaskCreate(ZigbeeMainTask, "zigbee_main", 4096' \
+    "Zigbee core must initialize before passive workers reserve stacks"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$chip_path" apply --check "$chip_nvs_patch"' \
     "CHIP compatibility patch must be applied reproducibly"

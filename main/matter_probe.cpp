@@ -284,7 +284,7 @@ esp_err_t MatterProbe_Start()
                  g_zones[index].matter_endpoint, aggregator_id);
     }
 
-    if (xTaskCreate(ReportTask, "matter_report", 4096, nullptr, 3, nullptr) !=
+    if (xTaskCreate(ReportTask, "matter_report", 3072, nullptr, 3, nullptr) !=
         pdPASS) {
         return FailStart(ESP_ERR_NO_MEM);
     }
