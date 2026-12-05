@@ -21,6 +21,8 @@ constexpr char kTag[] = "phase2_zigbee";
 constexpr uint32_t kAllPrimaryChannels = 0x07FFF800U;
 constexpr uint32_t kNoSecondaryChannels = 0U;
 constexpr uint32_t kKeepAliveMs = 4000;
+constexpr uint16_t kCoordinatorShortAddress = 0x0000;
+constexpr uint8_t kCoordinatorEndpoint = 1;
 constexpr int16_t kMinimumHeatSetpoint = 1600;
 constexpr int16_t kMaximumHeatSetpoint = 2800;
 constexpr int16_t kMinimumCoolSetpoint = 1800;
@@ -463,19 +465,33 @@ void SimulatedReportTask(void *)
                 EZB_ZCL_STD_MANUF_CODE, &next, false);
             ezb_zcl_report_attr_cmd_t report = {};
             report.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_NONE;
+            report.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
             report.cmd_ctrl.src_ep = zone.zigbee_endpoint;
             report.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_THERMOSTAT;
             report.payload.attr_id =
                 EZB_ZCL_ATTR_THERMOSTAT_LOCAL_TEMPERATURE_ID;
-            const ezb_err_t report_status =
+            const char *report_route = "binding";
+            ezb_err_t report_status =
                 set_status == EZB_ZCL_STATUS_SUCCESS
                     ? ezb_zcl_report_attr_cmd_req(&report)
                     : EZB_ERR_FAIL;
+            if (report_status == EZB_ERR_NOT_FOUND) {
+                // Some coordinators do not establish a binding during device
+                // interview. Keep binding as the preferred standards path, but
+                // report directly to the coordinator when no binding exists.
+                report_route = "coordinator";
+                report.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
+                report.cmd_ctrl.dst_addr.u.short_addr =
+                    kCoordinatorShortAddress;
+                report.cmd_ctrl.dst_ep = kCoordinatorEndpoint;
+                report_status = ezb_zcl_report_attr_cmd_req(&report);
+            }
             esp_zigbee_lock_release();
             ESP_LOGI(kTag,
                      "PHASE2_ZB_REPORT endpoint=%u attribute=0x0000 value=%d "
-                     "set_status=0x%02x report_status=0x%04x",
-                     zone.zigbee_endpoint, next, set_status, report_status);
+                     "route=%s set_status=0x%02x report_status=0x%04x",
+                     zone.zigbee_endpoint, next, report_route, set_status,
+                     report_status);
         }
         warming = !warming;
     }

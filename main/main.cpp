@@ -62,10 +62,14 @@ void HandleStartupFailure(const char *stage, esp_err_t error, bool pending_ota)
     }
 }
 
-esp_err_t StartSelectedProfile()
+esp_err_t StartSelectedProfile(WifiManager &wifi)
 {
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
     esp_err_t result = MatterProbe_Start();
+    if (result != ESP_OK) {
+        return result;
+    }
+    result = wifi.InitializeExistingStack();
     if (result != ESP_OK) {
         return result;
     }
@@ -113,9 +117,7 @@ void Brightness_Test(void *arg) {
 extern "C" void app_main(void)
 {
     ESP_LOGI(TAG, "Starting profile: %s", BuildProfileName());
-#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
     WifiManager &wifi = WifiManager::Instance();
-#endif
     const bool pending_ota = IsPendingOtaVerification();
     Custom_PmicPortInit(&user_i2cbus,0x34);
     user_display = new DisplayPort(user_i2cbus,480,480);
@@ -167,11 +169,23 @@ extern "C" void app_main(void)
              static_cast<unsigned>(
                  heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
 
-    const esp_err_t profile_result = StartSelectedProfile();
+    const esp_err_t profile_result = StartSelectedProfile(wifi);
     if (profile_result != ESP_OK) {
         HandleStartupFailure("Protocol profile startup", profile_result, pending_ota);
         return;
     }
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+    if (Lvgl_lock(pdMS_TO_TICKS(100)) != ESP_OK) {
+        HandleStartupFailure("Matter Wi-Fi UI creation", ESP_ERR_TIMEOUT,
+                             pending_ota);
+        return;
+    }
+    // Keep the lightweight status button always available. Opening the full
+    // scan panel remains an explicit action so commissioning-time memory is
+    // reserved for Matter, BLE, and Zigbee.
+    WifiUi_Init(false);
+    Lvgl_unlock();
+#endif
     if (pending_ota) {
         const esp_err_t validation_result =
             esp_ota_mark_app_valid_cancel_rollback();

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "lvgl.h"
+#include "sdkconfig.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -214,6 +215,7 @@ void OpenSetupPanel(lv_event_t *)
         WifiManager::Instance().Scan();
     }, LV_EVENT_CLICKED, nullptr);
 
+#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
     lv_obj_t *forget = lv_button_create(actions);
     lv_obj_set_flex_grow(forget, 1);
     lv_obj_t *forget_label = lv_label_create(forget);
@@ -222,6 +224,7 @@ void OpenSetupPanel(lv_event_t *)
     lv_obj_add_event_cb(forget, [](lv_event_t *) {
         WifiManager::Instance().ForgetNetwork();
     }, LV_EVENT_CLICKED, nullptr);
+#endif
 
     g_network_list = lv_list_create(g_setup_panel);
     lv_obj_set_width(g_network_list, LV_PCT(100));

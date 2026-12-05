@@ -4,6 +4,8 @@ set(app_sources
         "production_ui.cpp"
         "simulated_zones.cpp"
         "system_telemetry.cpp"
+        "wifi_manager.cpp"
+        "wifi_ui.cpp"
         "zigbee_probe.cpp"
         "zigbee_ui.cpp")
 
@@ -27,10 +29,6 @@ if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
 elseif("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-hap")
     list(APPEND app_sources "hap_probe.cpp")
     list(APPEND app_private_requirements esp_hap_core esp_hap_apple_profiles)
-endif()
-
-if(NOT "$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
-    list(APPEND app_sources "wifi_manager.cpp" "wifi_ui.cpp")
 endif()
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")

@@ -49,9 +49,13 @@ the separately configured Zigbee coordinator.
 7. Pair the multi-endpoint Zigbee device with Zemismart.
 8. Review system summary and enter the dashboard.
 
-Matter owns Wi-Fi. The touchscreen SSID/password flow is disabled in this
-profile; replacing the network uses Matter recommissioning or a scoped Matter
-reset. Setup codes are revealed only during commissioning and hidden afterward.
+Wi-Fi is mandatory for both Matter transport and CCM access. Matter/CHIP owns
+the single station driver and network interface, while the touchscreen
+SSID/password flow attaches to that existing station and remains available in
+this profile. Apple commissioning may provision or replace the same station
+network. The firmware must never start a second Wi-Fi interface or switch to
+AP/APSTA mode. Setup codes are revealed only during commissioning and hidden
+afterward.
 
 ### 3.2 HAP build
 

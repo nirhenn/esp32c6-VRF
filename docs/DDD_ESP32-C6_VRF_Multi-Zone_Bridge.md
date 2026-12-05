@@ -108,10 +108,12 @@ For `zigbee-hap`:
 For `zigbee-matter`:
 
 1. Start minimal UI and Matter BLE commissioning.
-2. Let Matter provision Wi-Fi and add the first fabric.
-3. Stop commissioning BLE and release its memory.
-4. Discover CCM and configure zones.
-5. Create Matter bridged endpoints, then start Zigbee and CCM control.
+2. Attach CCM and touchscreen setup to Matter/CHIP's existing Wi-Fi station.
+3. Connect using an existing touchscreen/development network or let Matter
+   commissioning provision the station and add the first fabric.
+4. Stop commissioning BLE and release its memory.
+5. Discover CCM and configure zones.
+6. Create Matter bridged endpoints, then start Zigbee and CCM control.
 
 CCM or ecosystem setup may be deferred. Unconfigured control paths remain
 disabled and no fabricated HVAC state is exposed.
@@ -247,7 +249,11 @@ scope. Acceptance requires commissioning this ESP32-C6 directly, verifying
 its Matter node and six bridged zones in Apple Home, and proving operation
 without relying on an M6-provided Matter bridge.
 
-Matter owns Wi-Fi commissioning through BLE and QR/manual setup codes. Setup
+Wi-Fi is mandatory in this profile because it carries both Matter and CCM
+traffic. Matter/CHIP is the sole owner of the station driver, network interface,
+and retry lifecycle. The touchscreen and optional ignored developer credentials
+reuse that station; they do not initialize another stack or enable SoftAP.
+Matter commissioning through BLE may add or replace the station network. Setup
 codes are per device, shown only during commissioning, and excluded from logs
 and diagnostics.
 

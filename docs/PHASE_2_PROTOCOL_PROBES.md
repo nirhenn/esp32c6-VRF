@@ -226,11 +226,13 @@ Fewer than six Apple thermostats, repeated commissioning failure, endpoint-ID
 drift, a boot loop, or loss of Zigbee state on Matter reset keeps PR `#5` open.
 
 The 2026-12-04 review also verified that both ecosystem profiles compile and
-start the native Zigbee stack, that Matter exclusively owns its Wi-Fi lifecycle,
-that local Matter reports bypass the controller-write authorization callback,
-and that pending OTA images are accepted only after UI and protocol startup.
-The Wi-Fi setup UI clears transient plaintext password buffers after use. CI
-checks profile composition so a later change cannot silently remove either stack.
+start the native Zigbee stack. Wi-Fi is mandatory for Matter and CCM: Matter/
+CHIP exclusively owns the driver, station interface, and retry lifecycle, while
+the application Wi-Fi manager and touchscreen attach to that existing station.
+Local Matter reports bypass the controller-write authorization callback, and
+pending OTA images are accepted only after UI and protocol startup. The Wi-Fi
+setup UI clears transient plaintext password buffers after use. CI checks
+profile composition so a later change cannot silently remove either stack.
 
 ## Evidence rule
 

@@ -31,6 +31,12 @@ case "$PROFILE" in
             git -C "$ESP_MATTER_PATH" apply --check "$matter_nvs_patch"
             git -C "$ESP_MATTER_PATH" apply "$matter_nvs_patch"
         fi
+        matter_bounds_patch="$PROJECT_ROOT/patches/esp-matter-v1.5-thermostat-deadband-bounds.patch"
+        matter_bounds="$ESP_MATTER_PATH/components/esp_matter/data_model/esp_matter_attribute_bounds.cpp"
+        if ! grep -Fq 'esp_matter_int8(min), esp_matter_int8(max)' "$matter_bounds"; then
+            git -C "$ESP_MATTER_PATH" apply --check "$matter_bounds_patch"
+            git -C "$ESP_MATTER_PATH" apply "$matter_bounds_patch"
+        fi
         chip_path="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip"
         chip_nvs_patch="$PROJECT_ROOT/patches/connectedhomeip-esp32-hmac-nvs.patch"
         chip_config="$chip_path/src/platform/ESP32/ConfigurationManagerImpl.cpp"

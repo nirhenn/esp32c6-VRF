@@ -49,6 +49,12 @@ require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
 require_text "$PROJECT_ROOT/patches/esp-matter-v1.5-hmac-nvs.patch" \
     'nvs_flash_read_security_cfg_v2(scheme, &cfg)' \
     "Matter NVS must use the registered HMAC-capable security scheme"
+require_text "$PROJECT_ROOT/patches/esp-matter-v1.5-thermostat-deadband-bounds.patch" \
+    'esp_matter_int8(min), esp_matter_int8(max)' \
+    "Matter thermostat deadband bounds must match the int8 attribute type"
+require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
+    'git -C "$ESP_MATTER_PATH" apply --check "$matter_bounds_patch"' \
+    "Matter thermostat compatibility patch must be applied reproducibly"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$ESP_MATTER_PATH" apply --check "$matter_nvs_patch"' \
     "Matter SDK compatibility patch must be applied reproducibly"
@@ -79,6 +85,12 @@ require_text "$PROJECT_ROOT/profiles/zigbee-matter/sdkconfig.defaults" \
 require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
     'xTaskCreate(ZigbeeMainTask, "zigbee_main", 4096' \
     "Zigbee core must initialize before passive workers reserve stacks"
+require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
+    'report.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;' \
+    "Zigbee reports must use the server-to-client direction"
+require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
+    'report.cmd_ctrl.dst_addr.u.short_addr =' \
+    "Zigbee reports must fall back to the coordinator when no binding exists"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$chip_path" apply --check "$chip_nvs_patch"' \
     "CHIP compatibility patch must be applied reproducibly"
@@ -86,10 +98,19 @@ require_text "$main_file" 'esp_err_t result = HapProbe_Start();' \
     "HAP profile must start HAP"
 require_text "$main_file" 'return ZigbeeProbe_Start();' \
     "every ecosystem profile must also start Zigbee"
-require_text "$main_file" '#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER' \
-    "standalone Wi-Fi manager must be excluded from the Matter profile"
-require_text "$cmake_file" 'if(NOT "$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")' \
-    "standalone Wi-Fi sources must not be compiled into the Matter profile"
+require_text "$cmake_file" '"wifi_manager.cpp"' \
+    "Wi-Fi management must be compiled into every profile"
+require_text "$main_file" 'wifi.InitializeExistingStack();' \
+    "Matter must attach CCM and touchscreen setup to the CHIP-owned station"
+require_text "$PROJECT_ROOT/main/wifi_manager.cpp" \
+    'esp_netif_get_handle_from_ifkey("WIFI_STA_DEF")' \
+    "Matter Wi-Fi integration must reuse the existing station netif"
+require_text "$PROJECT_ROOT/main/wifi_manager.cpp" \
+    'external_stack_owner_ = true;' \
+    "application Wi-Fi retries must not compete with CHIP"
+require_text "$PROJECT_ROOT/main/wifi_manager.cpp" \
+    'esp_netif_get_ip_info(sta_netif, &ip_info)' \
+    "Matter Wi-Fi status must detect a connection completed before attachment"
 require_text "$main_file" 'esp_ota_mark_app_valid_cancel_rollback();' \
     "OTA validation must remain behind the application health gate"
 
