@@ -58,7 +58,15 @@ static void bsp_lvgl_rounder_cb(lv_disp_drv_t *disp_drv, lv_area_t *area)
 
 esp_err_t Lvgl_PortInit(DisplayPort &display) {
 	esp_lv_adapter_config_t cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
-	cfg.task_stack_size = 20 * 1024;     // 栈大小改为16KB，彻底解决栈溢出
+	// Matter, BLE, Wi-Fi and Zigbee share the ESP32-C6's internal RAM. Keep
+	// the larger legacy UI budget for the other profiles, but use the tested
+	// 16 KiB LVGL task stack and a half-height DMA buffer for the dual-stack
+	// Matter image. Cryptographic DMA allocations must retain headroom.
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+	cfg.task_stack_size = 16 * 1024;
+#else
+	cfg.task_stack_size = 20 * 1024;
+#endif
     cfg.task_priority = 10;              // 优先级提升到10，解决UI卡顿
     cfg.task_core_id = 0;                // 强制绑定到Core 0，最关键优化！
     cfg.stack_in_psram = false;          // 可选：栈空间分配到PSRAM(有PSRAM必开)
@@ -76,7 +84,11 @@ esp_err_t Lvgl_PortInit(DisplayPort &display) {
         BSP_LCD_V_RES,             		// 垂直分辨率
         ESP_LV_ADAPTER_ROTATE_0 		// 旋转角度
     );
-		disp_cfg.profile.buffer_height = 40;  // 38.4 KB; leave RAM for Wi-Fi
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+		disp_cfg.profile.buffer_height = 20;  // 19.2 KiB DMA buffer
+#else
+		disp_cfg.profile.buffer_height = 40;  // 38.4 KiB DMA buffer
+#endif
 	
 	disp = esp_lv_adapter_register_display(&disp_cfg);
 	    if (disp == NULL) {

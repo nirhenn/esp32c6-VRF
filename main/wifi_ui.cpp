@@ -1,10 +1,12 @@
 #include "wifi_ui.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "lvgl.h"
+#include "sdkconfig.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -18,6 +20,14 @@ lv_obj_t *g_password_textarea = nullptr;
 WifiNetwork g_selected_network{"", 0, WIFI_AUTH_OPEN};
 std::vector<WifiNetwork> g_visible_networks;
 uint32_t g_last_scan_generation = UINT32_MAX;
+
+void SecureClear(char *value, size_t length)
+{
+    volatile char *cursor = value;
+    while (length-- > 0) {
+        *cursor++ = '\0';
+    }
+}
 
 const char *AuthModeLabel(wifi_auth_mode_t mode)
 {
@@ -33,6 +43,13 @@ const char *AuthModeLabel(wifi_auth_mode_t mode)
 
 void ClosePasswordPanel()
 {
+    if (g_password_textarea != nullptr) {
+        const char *password = lv_textarea_get_text(g_password_textarea);
+        if (password != nullptr) {
+            SecureClear(const_cast<char *>(password), std::strlen(password));
+        }
+        lv_textarea_set_text(g_password_textarea, "");
+    }
     if (g_password_panel != nullptr) {
         lv_obj_delete(g_password_panel);
         g_password_panel = nullptr;
@@ -118,9 +135,11 @@ void RefreshNetworkList(const WifiSnapshot &snapshot)
                 lv_obj_add_event_cb(
                     connect,
                     [](lv_event_t *) {
+                        std::string password =
+                            lv_textarea_get_text(g_password_textarea);
                         WifiManager::Instance().Connect(
-                            g_selected_network,
-                            lv_textarea_get_text(g_password_textarea));
+                            g_selected_network, password);
+                        SecureClear(password.data(), password.size());
                         ClosePasswordPanel();
                     },
                     LV_EVENT_CLICKED, nullptr);
@@ -141,6 +160,10 @@ void RefreshNetworkList(const WifiSnapshot &snapshot)
             },
             LV_EVENT_CLICKED,
             &g_visible_networks[index]);
+    }
+
+    if (snapshot.networks.empty() && !snapshot.scanning) {
+        lv_list_add_text(g_network_list, snapshot.message.c_str());
     }
 }
 
@@ -192,6 +215,7 @@ void OpenSetupPanel(lv_event_t *)
         WifiManager::Instance().Scan();
     }, LV_EVENT_CLICKED, nullptr);
 
+#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
     lv_obj_t *forget = lv_button_create(actions);
     lv_obj_set_flex_grow(forget, 1);
     lv_obj_t *forget_label = lv_label_create(forget);
@@ -200,6 +224,7 @@ void OpenSetupPanel(lv_event_t *)
     lv_obj_add_event_cb(forget, [](lv_event_t *) {
         WifiManager::Instance().ForgetNetwork();
     }, LV_EVENT_CLICKED, nullptr);
+#endif
 
     g_network_list = lv_list_create(g_setup_panel);
     lv_obj_set_width(g_network_list, LV_PCT(100));

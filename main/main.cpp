@@ -3,9 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_spiffs.h>
+#include <esp_system.h>
 
 #include "lvgl_bsp.h"
 #include "lvgl.h"
@@ -15,6 +18,14 @@
 #include "system_telemetry.h"
 #include "wifi_manager.h"
 #include "wifi_ui.h"
+#include "zigbee_probe.h"
+#include "zigbee_ui.h"
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+#include "matter_probe.h"
+#include "matter_ui.h"
+#elif CONFIG_APP_PROFILE_ZIGBEE_HAP
+#include "hap_probe.h"
+#endif
 
 #define TAG "main"
 
@@ -31,6 +42,54 @@ void UpdateTelemetryUi(const SystemTelemetrySnapshot &snapshot)
         ProductionUi_UpdateTelemetry(snapshot);
         Lvgl_unlock();
     }
+}
+
+bool IsPendingOtaVerification()
+{
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
+    return esp_ota_get_state_partition(running, &state) == ESP_OK &&
+           state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+void HandleStartupFailure(const char *stage, esp_err_t error, bool pending_ota)
+{
+    ESP_LOGE(TAG, "%s failed: %s", stage, esp_err_to_name(error));
+    if (pending_ota) {
+        ESP_LOGE(TAG, "Pending OTA image failed its local health gate; rebooting for rollback");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        esp_restart();
+    }
+}
+
+esp_err_t StartSelectedProfile(WifiManager &wifi)
+{
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+    esp_err_t result = MatterProbe_Start();
+    if (result != ESP_OK) {
+        return result;
+    }
+    result = wifi.InitializeExistingStack();
+    if (result != ESP_OK) {
+        return result;
+    }
+    ESP_LOGI(TAG,
+             "PRE_ZIGBEE_MEMORY free=%u internal=%u dma=%u largest_dma=%u",
+             static_cast<unsigned>(esp_get_free_heap_size()),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)),
+             static_cast<unsigned>(
+                 heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
+    return ZigbeeProbe_Start();
+#elif CONFIG_APP_PROFILE_ZIGBEE_HAP
+    esp_err_t result = HapProbe_Start();
+    if (result != ESP_OK) {
+        return result;
+    }
+    return ZigbeeProbe_Start();
+#else
+    return ZigbeeProbe_Start();
+#endif
 }
 
 }  // namespace
@@ -59,6 +118,7 @@ extern "C" void app_main(void)
 {
     ESP_LOGI(TAG, "Starting profile: %s", BuildProfileName());
     WifiManager &wifi = WifiManager::Instance();
+    const bool pending_ota = IsPendingOtaVerification();
     Custom_PmicPortInit(&user_i2cbus,0x34);
     user_display = new DisplayPort(user_i2cbus,480,480);
     user_display->DisplayPort_TouchInit();
@@ -66,29 +126,74 @@ extern "C" void app_main(void)
     if (lvgl_init_err != ESP_OK) {
         ESP_LOGE(TAG, "LVGL initialization failed: %s",
                  esp_err_to_name(lvgl_init_err));
+        HandleStartupFailure("LVGL initialization", lvgl_init_err, pending_ota);
         return;
     }
 
+#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
     esp_err_t wifi_init_err = wifi.Initialize();
     if (wifi_init_err != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi initialization failed: %s",
                  esp_err_to_name(wifi_init_err));
     }
+#if CONFIG_APP_PROFILE_ZIGBEE_HAP
+    if (wifi_init_err != ESP_OK) {
+        HandleStartupFailure("Wi-Fi initialization", wifi_init_err, pending_ota);
+        return;
+    }
+#endif
+#endif
     bool ui_ready = false;
     if(Lvgl_lock(-1) == ESP_OK) {
         ProductionUi_Init(BuildProfileName());
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+        MatterUi_Init();
+#endif
+#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
         WifiUi_Init(!wifi.HasConfiguredNetwork());
+#endif
+        ZigbeeUi_Init();
 		ui_ready = true;
     	Lvgl_unlock();
-  	}
-    if (ui_ready) {
-        const esp_partition_t *running = esp_ota_get_running_partition();
-        esp_ota_img_states_t ota_state;
-        if (esp_ota_get_state_partition(running, &ota_state) == ESP_OK &&
-            ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
-            ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
-            ESP_LOGI(TAG, "OTA image validated after UI initialization");
+	}
+    if (!ui_ready) {
+        HandleStartupFailure("UI creation", ESP_FAIL, pending_ota);
+        return;
+    }
+
+    ESP_LOGI(TAG,
+             "PRE_PROFILE_MEMORY free=%u internal=%u dma=%u largest_dma=%u",
+             static_cast<unsigned>(esp_get_free_heap_size()),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)),
+             static_cast<unsigned>(
+                 heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
+
+    const esp_err_t profile_result = StartSelectedProfile(wifi);
+    if (profile_result != ESP_OK) {
+        HandleStartupFailure("Protocol profile startup", profile_result, pending_ota);
+        return;
+    }
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+    if (Lvgl_lock(pdMS_TO_TICKS(100)) != ESP_OK) {
+        HandleStartupFailure("Matter Wi-Fi UI creation", ESP_ERR_TIMEOUT,
+                             pending_ota);
+        return;
+    }
+    // Keep the lightweight status button always available. Opening the full
+    // scan panel remains an explicit action so commissioning-time memory is
+    // reserved for Matter, BLE, and Zigbee.
+    WifiUi_Init(false);
+    Lvgl_unlock();
+#endif
+    if (pending_ota) {
+        const esp_err_t validation_result =
+            esp_ota_mark_app_valid_cancel_rollback();
+        if (validation_result != ESP_OK) {
+            HandleStartupFailure("OTA validation", validation_result, true);
+            return;
         }
+        ESP_LOGI(TAG, "OTA image validated after UI and protocol health gates");
     }
     SystemTelemetry_Start(UpdateTelemetryUi);
 #if (Brightness_Test_EN == 1) 

@@ -35,6 +35,10 @@ between HAP and Matter requires another firmware image and protocol reset.
 
 ### 3.1 Matter build
 
+This is the product-default Apple Home profile. Commissioning is directly
+between Apple Home and the ESP32-C6 over Matter; the Zemismart M6 remains only
+the separately configured Zigbee coordinator.
+
 1. Welcome and profile explanation.
 2. Matter QR/manual code and commissioning progress: BLE advertising,
    commissioner connected, Wi-Fi configured, fabric added, operational.
@@ -45,9 +49,13 @@ between HAP and Matter requires another firmware image and protocol reset.
 7. Pair the multi-endpoint Zigbee device with Zemismart.
 8. Review system summary and enter the dashboard.
 
-Matter owns Wi-Fi. The touchscreen SSID/password flow is disabled in this
-profile; replacing the network uses Matter recommissioning or a scoped Matter
-reset. Setup codes are revealed only during commissioning and hidden afterward.
+Wi-Fi is mandatory for both Matter transport and CCM access. Matter/CHIP owns
+the single station driver and network interface, while the touchscreen
+SSID/password flow attaches to that existing station and remains available in
+this profile. Apple commissioning may provision or replace the same station
+network. The firmware must never start a second Wi-Fi interface or switch to
+AP/APSTA mode. Setup codes are revealed only during commissioning and hidden
+afterward.
 
 ### 3.2 HAP build
 
@@ -144,12 +152,24 @@ quality, and last report. `Leave network` is a separate destructive action.
 If all enabled endpoints do not appear separately, show compatibility status
 rather than claiming success merely because the radio joined.
 
+For the custom Tuya product, radio join is also insufficient. Completion
+requires the M6 to recognize the configured PID, create the Tuya subdevice,
+load the intended conversion configuration, and complete a command/report
+round trip. The Tuya/Smart Life panel requirements and unavailable-zone
+behavior are defined in
+[TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md).
+
 ### 7.2 Matter
 
 Show QR/manual code only in the commissioning flow. Display BLE advertising,
 commissioner connection, network provisioning, fabric addition, and operational
 states. Completion hides the code. Resetting fabrics/network is separate from
 Zigbee, CCM, and full reset.
+
+The UI must not describe or offer Zemismart-mediated Apple Home setup. If
+duplicate accessories appear through an M6 Matter bridge, diagnostics directs
+the user to isolate that external bridge path while preserving ESP32-C6 Matter
+fabrics and Zigbee pairing as separate reset scopes.
 
 ### 7.3 HomeKit
 

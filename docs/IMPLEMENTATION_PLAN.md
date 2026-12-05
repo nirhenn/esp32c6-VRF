@@ -85,14 +85,112 @@ Recorded evidence:
 
 ## Phase 2 — independent protocol probes
 
+Status: **in progress on `phase/2-protocol-probes`**
+
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
 3. Prove whether six standard thermostat endpoints appear independently.
-4. Build isolated HAP and Matter bridge probes with simulated six-zone state.
-5. Verify iPhone plus Apple TV behavior for HAP and Matter independently.
+4. Audit the custom Tuya product's hardware/authorization path, gateway
+   conversion editor, and panel support without releasing the product.
+5. Prove the minimal custom-DP path before expanding to the full 60-DP model.
+6. Build isolated HAP and Matter bridge probes with simulated six-zone state.
+7. Validate native Matter directly with iPhone plus Apple Home hub. Keep native
+   HAP as an optional follow-up.
 
-Gate: reproducible command and report paths exist for each protocol. Tuya
-`0xEF00` or product mappings are added only from captured evidence.
+Gate: native Matter commissions directly into Apple Home as six independent
+thermostats, persists through reboot, survives scoped reset/recommissioning,
+and passes its soak. Zigbee radio/network admission must be observed. Tuya
+module interoperability and optional HAP remain separate release/backlog
+items; Tuya `0xEF00` or product mappings are added only from authorized,
+captured evidence.
+
+Current implementation evidence:
+
+- The real ESP Zigbee SDK 2.1.0 stack builds for ESP32-C6 with six thermostat
+  endpoints (10–15), bounded writes, join/reset UI, structured write/join/report
+  logs, and deterministic simulated zone state. The application is `0x1a35d0`
+  bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
+- The dual-stack Zigbee plus Matter profile builds an aggregator plus six
+  persistent dynamic bridged thermostat endpoints. Its application is
+  `0x251b60` bytes and leaves `0x2ae4a0` bytes (54%) free. Wi-Fi is mandatory
+  for both Matter and CCM. Matter/CHIP exclusively owns the driver, station
+  interface, and retry lifecycle; the CCM/touchscreen manager attaches to that
+  station and never creates a second interface. It deliberately uses
+  development example DAC and commissioning data, so it is not a production
+  image. It now exposes a
+  commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
+  reset requires a three-second hold and preserves bridge IDs and Zigbee state
+  by excluding the bridge and Zigbee reset APIs.
+- The first exact-hardware Matter start exposed ESP-Matter v1.5's assumption
+  that encrypted NVS always uses a legacy `nvs_keys` partition. The project
+  uses HMAC-backed NVS instead. Pinned, reproducible ESP-Matter and CHIP
+  compatibility patches now use ESP-IDF's registered security-scheme API
+  without disabling encryption, changing the partition table, or writing
+  eFuses on this board.
+- After storage initialization succeeded, exact hardware exposed persisted
+  APSTA mode from earlier firmware. Starting an unused SoftAP exhausted
+  internal RAM and rebooted. The Matter profile now excludes SoftAP and the
+  pinned CHIP station helper discards legacy AP/APSTA state; Matter continues
+  to commission over BLE into Wi-Fi station mode.
+- Station-only startup exposed a second internal-RAM limit in AES DMA setup.
+  Dynamic Wi-Fi transmit buffers, one BLE commissioning link, and a smaller
+  display DMA buffer allowed Matter to start, but exact hardware then aborted
+  in Zigbee `mm_calloc`; image `8b45fea` is therefore rejected. The concurrent
+  profile now also right-sizes Wi-Fi receive buffers, LVGL memory, Matter event
+  logs, and protocol task stacks; starts passive Zigbee workers only after the
+  Zigbee core; and fails worker allocation without aborting. The validation
+  image embeds source revision `d44dca6`, is `0x24dc00` bytes, and has SHA-256
+  `fb3a2d57ecb16ef25c2266ea5dbe5e6ca518b3519480e73dc95ea1f9dcce96fb`.
+  Exact-hardware testing reached both protocol-ready markers, restored Zigbee
+  state, completed two 60-second report cycles, and remained stable for 122
+  seconds with a 21,484-byte minimum free heap and healthy watchdog. The
+  reboot-loop gate is closed; native Apple commissioning, persistence/reset,
+  and the longer soak remain open Phase 2 gates.
+- Development image `d250448` securely imports the developer SSID/password from
+  the ignored root `sdkconfig` into each ignored profile configuration. Release
+  builds reject embedded credentials, and removing developer mode clears a
+  previous generated import. Its application is `0x251b60` bytes with SHA-256
+  `2c027d544b5da6c6fb26099c14b5e54b3943b7c66195c592858eb0dc2a145e30`.
+  Exact-hardware validation automatically associated on 2.4 GHz, obtained IPv4
+  and IPv6, advertised hostname `esp32c6`, started six Matter endpoints, and
+  completed the first 60-second Matter report cycle without a reset. Minimum
+  observed free heap was 11,556 bytes and the watchdog remained healthy. The
+  current Zigbee storage reports factory-new, so channel-15 re-admission still
+  requires the M6 permit-join window before report routing can be revalidated.
+- The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
+  thermostat accessories. Its application is `0x1a3d00` bytes and leaves
+  `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,
+  non-prohibited setup code and uppercase alphanumeric setup ID exist only in
+  the ignored profile `sdkconfig`.
+- Host tests cover six stable endpoint identities plus temperature, setpoint,
+  deadband, HVAC-mode, fan-mode, endpoint, index, and null-output boundaries.
+- Code and security review remediation now gates OTA acceptance on UI and
+  protocol readiness, separates device-originated Matter reports from remote
+  write authorization, clears transient Wi-Fi password buffers, and checks
+  profile composition in CI. All three profiles build after these changes.
+- The exact board joined the Zemismart M6 on channel 15, passing the Zigbee
+  radio/network-admission check. Tuya did not create a subdevice, as expected
+  without an authorized Tuya module; that product-compatibility issue does not
+  block Phase 3. Native Matter Apple commissioning and its complete exit suite
+  are still pending, so the Phase 2 gate is not complete. Native HAP is optional.
+- Apple Home currently discovers two nearby temperature accessories while the
+  Zemismart M6 is connected. They remain visible when the ESP32-C6 is powered
+  off and cannot be paired individually, so they are not evidence for this
+  firmware. Their investigation is closed as out of scope. The Phase 2 gate
+  requires direct native Matter commissioning and must not depend on M6 Matter
+  bridging.
+- Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) is defined in Developing state
+  with 60 custom DPs. Its exported IDs, types, directions, ranges, scales, and
+  enums are recorded in
+  [the Tuya product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The portal audit
+  confirms an MCU SDK product with supported Tuya Zigbee modules and generated
+  serial DP protocol, but no ESP32-C6 access hardware or Zigbee conversion
+  editor. Module selection, hardware integration, authorization, panel
+  behavior, and the required 60-function stability test remain open release
+  gates, not dependencies of the Phase 3 protocol-neutral state core.
+- Work is tracked through issue `#1` and focused issues `#2`–`#4` and `#7`; branch,
+  verification, PR review, and merge requirements are defined in
+  [the development workflow](DEVELOPMENT_WORKFLOW.md).
 
 ## Phase 3 — bounded multi-zone state core
 
