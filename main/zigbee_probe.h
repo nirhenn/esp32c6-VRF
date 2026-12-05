@@ -4,6 +4,7 @@
 
 enum class ZigbeeProbeState {
     kStarting,
+    kRejoining,
     kFactoryNew,
     kSteering,
     kJoined,

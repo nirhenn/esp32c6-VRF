@@ -12,6 +12,7 @@ lv_obj_t *g_reset_confirm = nullptr;
 const char *StateLabel(ZigbeeProbeState state)
 {
     switch (state) {
+        case ZigbeeProbeState::kRejoining: return "reconnecting";
         case ZigbeeProbeState::kFactoryNew: return "ready to pair";
         case ZigbeeProbeState::kSteering: return "searching";
         case ZigbeeProbeState::kJoined: return "joined";

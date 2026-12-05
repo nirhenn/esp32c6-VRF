@@ -312,6 +312,7 @@ bool AppSignalHandler(const ezb_app_signal_t *signal)
             const auto status = *static_cast<const ezb_bdb_comm_status_t *>(
                 ezb_app_signal_get_params(signal));
             if (status == EZB_BDB_STATUS_SUCCESS) {
+                g_steering.store(false);
                 const bool factory_new = ezb_bdb_is_factory_new();
                 g_factory_new.store(factory_new);
                 g_joined.store(!factory_new);
@@ -327,12 +328,29 @@ bool AppSignalHandler(const ezb_app_signal_t *signal)
                 if (factory_new) {
                     g_steering.store(true);
                     g_state.store(ZigbeeProbeState::kSteering);
-                    ezb_bdb_start_top_level_commissioning(
+                    const ezb_err_t result =
+                        ezb_bdb_start_top_level_commissioning(
                         EZB_BDB_MODE_NETWORK_STEERING);
+                    if (result != EZB_ERR_NONE) {
+                        g_steering.store(false);
+                        g_state.store(ZigbeeProbeState::kFactoryNew);
+                        ESP_LOGW(kTag,
+                                 "Initial steering start failed: 0x%04x",
+                                 result);
+                    }
                 }
             } else {
-                g_state.store(ZigbeeProbeState::kFailed);
-                ESP_LOGE(kTag, "Zigbee initialization failed status=0x%02x", status);
+                const bool factory_new = ezb_bdb_is_factory_new();
+                g_factory_new.store(factory_new);
+                g_joined.store(false);
+                g_steering.store(false);
+                g_state.store(factory_new ? ZigbeeProbeState::kFactoryNew
+                                          : ZigbeeProbeState::kRejoining);
+                ESP_LOGW(kTag,
+                         "PHASE2_ZB_REJOIN result=retry status=0x%02x "
+                         "factory_new=%s delay=%ds",
+                         status, factory_new ? "true" : "false",
+                         CONFIG_APP_ZIGBEE_PROBE_STEERING_RETRY_SECONDS);
             }
             break;
         }
@@ -421,17 +439,24 @@ void SteeringRetryTask(void *)
         CONFIG_APP_ZIGBEE_PROBE_STEERING_RETRY_SECONDS * 1000U);
     while (true) {
         vTaskDelay(delay);
-        if (g_factory_new.load() && !g_joined.load() &&
-            !g_steering.exchange(true)) {
-            g_state.store(ZigbeeProbeState::kSteering);
+        if (!g_joined.load() && !g_steering.exchange(true)) {
+            const bool factory_new = g_factory_new.load();
+            const ezb_bdb_comm_mode_t mode =
+                factory_new ? EZB_BDB_MODE_NETWORK_STEERING
+                            : EZB_BDB_MODE_INITIALIZATION;
+            g_state.store(factory_new ? ZigbeeProbeState::kSteering
+                                      : ZigbeeProbeState::kRejoining);
             esp_zigbee_lock_acquire(portMAX_DELAY);
-            const ezb_err_t result = ezb_bdb_start_top_level_commissioning(
-                EZB_BDB_MODE_NETWORK_STEERING);
+            const ezb_err_t result =
+                ezb_bdb_start_top_level_commissioning(mode);
             esp_zigbee_lock_release();
             if (result != EZB_ERR_NONE) {
                 g_steering.store(false);
-                g_state.store(ZigbeeProbeState::kFactoryNew);
-                ESP_LOGW(kTag, "Steering retry start failed: 0x%04x", result);
+                g_state.store(factory_new ? ZigbeeProbeState::kFactoryNew
+                                          : ZigbeeProbeState::kRejoining);
+                ESP_LOGW(kTag,
+                         "Zigbee %s retry start failed: 0x%04x",
+                         factory_new ? "steering" : "initialization", result);
             }
         }
     }

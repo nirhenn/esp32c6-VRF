@@ -91,6 +91,12 @@ require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
 require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
     'report.cmd_ctrl.dst_addr.u.short_addr =' \
     "Zigbee reports must fall back to the coordinator when no binding exists"
+require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
+    'factory_new ? EZB_BDB_MODE_NETWORK_STEERING' \
+    "Zigbee must distinguish factory-new steering from retained-network rejoin"
+require_text "$PROJECT_ROOT/main/zigbee_probe.cpp" \
+    ': EZB_BDB_MODE_INITIALIZATION;' \
+    "Zigbee must retry retained-network initialization after a transient failure"
 require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
     'git -C "$chip_path" apply --check "$chip_nvs_patch"' \
     "CHIP compatibility patch must be applied reproducibly"
