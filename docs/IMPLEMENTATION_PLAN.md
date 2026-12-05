@@ -138,6 +138,11 @@ Current implementation evidence:
   Zigbee core; and fails worker allocation without aborting. The validation
   image embeds source revision `d44dca6`, is `0x24dc00` bytes, and has SHA-256
   `fb3a2d57ecb16ef25c2266ea5dbe5e6ca518b3519480e73dc95ea1f9dcce96fb`.
+  Exact-hardware testing reached both protocol-ready markers, restored Zigbee
+  state, completed two 60-second report cycles, and remained stable for 122
+  seconds with a 21,484-byte minimum free heap and healthy watchdog. The
+  reboot-loop gate is closed; native Apple commissioning, persistence/reset,
+  and the longer soak remain open Phase 2 gates.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

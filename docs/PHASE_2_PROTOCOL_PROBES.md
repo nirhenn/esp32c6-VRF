@@ -195,6 +195,15 @@ after the Zigbee core, and worker-allocation failure now shuts the probe down
 without aborting. The 2026-12-05 validation image embeds source revision
 `d44dca6`, is `0x24dc00` bytes (2,415,616 bytes), and has SHA-256
 `fb3a2d57ecb16ef25c2266ea5dbe5e6ca518b3519480e73dc95ea1f9dcce96fb`.
+Exact-hardware validation on 2026-12-05 passed the reboot-loop gate. The image
+started Matter endpoints 2–7, retained 71,360 bytes free immediately before
+Zigbee startup, started Zigbee endpoints 10–15, and restored its saved Zigbee
+network state. It then completed two 60-second Matter and Zigbee simulation
+cycles and 122 seconds of observation with a 21,484-byte minimum free heap,
+healthy watchdog telemetry, and no reboot, panic, or allocation failure. A
+Zigbee report return of `EZB_ERR_NOT_FOUND` remains a reporting/binding
+validation item; it did not affect stack stability and is not evidence of a
+reboot regression.
 
 ## Native Matter exit validation
 
