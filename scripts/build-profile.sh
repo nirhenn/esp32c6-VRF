@@ -58,7 +58,13 @@ case "$PROFILE" in
 esac
 
 BUILD_DIR="$PROJECT_ROOT/build/$PROFILE"
+LOCAL_WIFI_DEFAULTS="$BUILD_DIR/sdkconfig.local.defaults"
+"$PROJECT_ROOT/scripts/sync-local-wifi-config.sh" \
+    "$PROJECT_ROOT/sdkconfig" "$LOCAL_WIFI_DEFAULTS" "$BUILD_DIR/sdkconfig"
 DEFAULTS="$PROJECT_ROOT/sdkconfig.defaults;$PROJECT_ROOT/profiles/$PROFILE/sdkconfig.defaults"
+if [ -f "$LOCAL_WIFI_DEFAULTS" ]; then
+    DEFAULTS="$DEFAULTS;$LOCAL_WIFI_DEFAULTS"
+fi
 
 exec "$PROJECT_ROOT/scripts/idf.sh" \
     -B "$BUILD_DIR" \

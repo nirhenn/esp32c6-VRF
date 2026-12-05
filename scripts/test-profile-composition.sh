@@ -117,6 +117,12 @@ require_text "$PROJECT_ROOT/main/wifi_manager.cpp" \
 require_text "$PROJECT_ROOT/main/wifi_manager.cpp" \
     'esp_netif_get_ip_info(sta_netif, &ip_info)' \
     "Matter Wi-Fi status must detect a connection completed before attachment"
+require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
+    'sync-local-wifi-config.sh' \
+    "profile builds must import ignored local developer Wi-Fi configuration"
+require_text "$PROJECT_ROOT/scripts/sync-local-wifi-config.sh" \
+    "grep -Fxq '# CONFIG_APP_RELEASE_BUILD is not set'" \
+    "release builds must not inherit local developer Wi-Fi credentials"
 require_text "$main_file" 'esp_ota_mark_app_valid_cancel_rollback();' \
     "OTA validation must remain behind the application health gate"
 
