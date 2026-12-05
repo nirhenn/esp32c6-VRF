@@ -130,11 +130,14 @@ Current implementation evidence:
   pinned CHIP station helper discards legacy AP/APSTA state; Matter continues
   to commission over BLE into Wi-Fi station mode.
 - Station-only startup exposed a second internal-RAM limit in AES DMA setup.
-  The profile now uses ESP-IDF's recommended dynamic Wi-Fi transmit buffers
-  for a non-PSRAM target, reserves one BLE commissioning link, and halves only
-  the Matter profile's display DMA buffer. The corrected image embeds source
-  revision `8b45fea` and has SHA-256
-  `25fc9456dc758b250b6075e5bdbc64bd7676b72913ac187da699649964ccb7f3`.
+  Dynamic Wi-Fi transmit buffers, one BLE commissioning link, and a smaller
+  display DMA buffer allowed Matter to start, but exact hardware then aborted
+  in Zigbee `mm_calloc`; image `8b45fea` is therefore rejected. The concurrent
+  profile now also right-sizes Wi-Fi receive buffers, LVGL memory, Matter event
+  logs, and protocol task stacks; starts passive Zigbee workers only after the
+  Zigbee core; and fails worker allocation without aborting. The validation
+  image embeds source revision `d44dca6`, is `0x24dc00` bytes, and has SHA-256
+  `fb3a2d57ecb16ef25c2266ea5dbe5e6ca518b3519480e73dc95ea1f9dcce96fb`.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

@@ -185,6 +185,16 @@ one BLE commissioning connection, and reduces only the Matter display's DMA
 buffer and LVGL task stack. The clean image embeds source revision `8b45fea`,
 is `0x24da40` bytes, and has SHA-256
 `25fc9456dc758b250b6075e5bdbc64bd7676b72913ac187da699649964ccb7f3`.
+That image is rejected: Matter reached `PHASE2_MATTER_READY` with six distinct
+endpoints, but Zigbee initialization exhausted internal memory in `mm_calloc`
+and aborted. The dual-stack correction reduces only bounded infrastructure
+budgets: Wi-Fi static receive buffers match the receive BA window, LVGL uses a
+40 KiB pool, Matter retains only its critical 1 KiB event log, and protocol
+task stacks are right-sized. Passive Zigbee retry and report workers start only
+after the Zigbee core, and worker-allocation failure now shuts the probe down
+without aborting. The 2026-12-05 validation image embeds source revision
+`d44dca6`, is `0x24dc00` bytes (2,415,616 bytes), and has SHA-256
+`fb3a2d57ecb16ef25c2266ea5dbe5e6ca518b3519480e73dc95ea1f9dcce96fb`.
 
 ## Native Matter exit validation
 
