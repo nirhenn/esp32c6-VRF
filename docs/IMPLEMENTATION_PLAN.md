@@ -112,9 +112,12 @@ Current implementation evidence:
   bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
 - The dual-stack Zigbee plus Matter profile builds an aggregator plus six
   persistent dynamic bridged thermostat endpoints. Its application is
-  `0x24da40` bytes and leaves `0x2b25c0` bytes (54%) free. Matter exclusively
-  owns the Wi-Fi lifecycle. It deliberately uses development example DAC and
-  commissioning data, so it is not a production image. It now exposes a
+  `0x251b60` bytes and leaves `0x2ae4a0` bytes (54%) free. Wi-Fi is mandatory
+  for both Matter and CCM. Matter/CHIP exclusively owns the driver, station
+  interface, and retry lifecycle; the CCM/touchscreen manager attaches to that
+  station and never creates a second interface. It deliberately uses
+  development example DAC and commissioning data, so it is not a production
+  image. It now exposes a
   commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
   reset requires a three-second hold and preserves bridge IDs and Zigbee state
   by excluding the bridge and Zigbee reset APIs.
@@ -143,6 +146,17 @@ Current implementation evidence:
   seconds with a 21,484-byte minimum free heap and healthy watchdog. The
   reboot-loop gate is closed; native Apple commissioning, persistence/reset,
   and the longer soak remain open Phase 2 gates.
+- Development image `d250448` securely imports the developer SSID/password from
+  the ignored root `sdkconfig` into each ignored profile configuration. Release
+  builds reject embedded credentials, and removing developer mode clears a
+  previous generated import. Its application is `0x251b60` bytes with SHA-256
+  `2c027d544b5da6c6fb26099c14b5e54b3943b7c66195c592858eb0dc2a145e30`.
+  Exact-hardware validation automatically associated on 2.4 GHz, obtained IPv4
+  and IPv6, advertised hostname `esp32c6`, started six Matter endpoints, and
+  completed the first 60-second Matter report cycle without a reset. Minimum
+  observed free heap was 11,556 bytes and the watchdog remained healthy. The
+  current Zigbee storage reports factory-new, so channel-15 re-admission still
+  requires the M6 permit-join window before report routing can be revalidated.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,

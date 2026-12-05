@@ -234,6 +234,14 @@ pending OTA images are accepted only after UI and protocol startup. The Wi-Fi
 setup UI clears transient plaintext password buffers after use. CI checks
 profile composition so a later change cannot silently remove either stack.
 
+On 2026-12-05 development image `d250448` verified the mandatory shared-station
+path on exact hardware: the ignored developer configuration was inherited by
+the Matter profile, the station associated automatically on 2.4 GHz, obtained
+IPv4 and IPv6, and used hostname `esp32c6`. Matter/CHIP remained the only Wi-Fi
+stack owner. The image completed a six-endpoint 60-second Matter report cycle
+with a healthy watchdog and no reset. Zigbee was factory-new in this run; the
+M6 permit-join window and subsequent report-route validation remain pending.
+
 ## Evidence rule
 
 Tuya manufacturer cluster `0xEF00`, data points, or product-specific mappings
