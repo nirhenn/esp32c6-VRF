@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Idle glance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.wp{background-color:#000;background-image:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.75)),url(./wallpaper-sunset.jpg);background-size:cover;background-position:center}
+.wpdim{background-color:#000;background-image:linear-gradient(rgba(0,0,0,.84),rgba(0,0,0,.9)),url(./wallpaper-sunset.jpg);background-size:cover;background-position:center}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; position: relative; overflow: hidden; background: #000000">
+
+<sc-if value="{{showDetail}}" hint-placeholder-val="{{ false }}">
+<dc-import name="ZoneDetail" start-zone="{{idx}}" embedded="{{ true }}" on-close="{{closeDetail}}" hint-size="480px,480px"></dc-import>
+</sc-if>
+
+<sc-if value="{{showGlance}}" hint-placeholder-val="{{ true }}">
+<div class="{{bgClass}}" onPointerDown="{{pd}}" onPointerMove="{{pm}}" onPointerUp="{{pu}}" onPointerCancel="{{pc}}" onPointerLeave="{{pc}}" style="position: relative; width: 480px; height: 480px; box-sizing: border-box; padding: 36px 36px 32px 44px; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; justify-content: space-between; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; cursor: grab">
+
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="{{timeStyle}}">14:38</span>
+<sc-if value="{{awake}}" hint-placeholder-val="{{ false }}">
+<a href="Main.dc.html" style="height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 6px; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #2A313B; color: #F2F4F7; font-size: 14px; font-weight: 600">Home<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+</sc-if>
+<sc-if value="{{asleep}}" hint-placeholder-val="{{ true }}">
+<span style="font-size: 13px; font-weight: 500; color: #8A93A0">All links ready</span>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="{{nameStyle}}">{{name}}</span>
+<span style="{{tempStyle}}">{{room}}</span>
+<span style="{{modeStyle}}">{{modeText}}</span>
+<div style="display: flex; align-items: center; gap: 5px; margin-top: 12px" aria-hidden="true">
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="10"><span style="{{d.style}}"></span></sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="height: 4px; width: 160px; border-radius: 2px; background: rgba(138, 147, 160, 0.25); overflow: hidden" aria-hidden="true"><div style="{{holdBar}}"></div></div>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: #C27A7A"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #C27A7A; box-sizing: border-box"></span>1 zone offline · Office</span>
+<span style="{{hintStyle}}">{{hint}}</span>
+</div>
+
+<sc-if value="{{off}}" hint-placeholder-val="{{ false }}">
+<div aria-label="Display off. Touch to wake." role="img" style="position: absolute; inset: 0; background: #000000"></div>
+</sc-if>
+
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"fastDemo":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.Z = [
+['Living Room', 24.5, 'Cool', 23], ['Master Bedroom', 21.0, 'Off', 22], ['Kitchen', 25.0, 'Cool', 24],
+['Kids Room', 23.5, 'Auto', 24], ['Office', 26.0, 'Offline', null], ['Guest Room', 22.0, 'Off', 22],
+['Dining', 24.0, 'Cool', 23], ['Safe Room', 23.0, 'Dry', 24], ['Hallway', 24.5, 'Fan', 25], ['Basement', 19.5, 'Heat', 22]
+];
+this.state = { idx: 0, detail: false, awake: false, holding: false, off: false };
+this.sx = null;
+}
+componentDidMount() { this.scheduleOff(); }
+componentWillUnmount() {
+clearTimeout(this.holdT); clearTimeout(this.dimT); clearTimeout(this.offT);
+}
+timing() {
+const fast = !!this.props.fastDemo;
+return { dim: fast ? 3000 : 30000, off: fast ? 3000 : 30000 };
+}
+scheduleOff() {
+clearTimeout(this.offT);
+this.offT = setTimeout(() => this.setState({ off: true, awake: false, holding: false }), this.timing().off);
+}
+wake() {
+this.setState({ awake: true, off: false });
+clearTimeout(this.dimT); clearTimeout(this.offT);
+this.dimT = setTimeout(() => { this.setState({ awake: false }); this.scheduleOff(); }, this.timing().dim);
+}
+renderVals() {
+const st = this.state;
+const [name, room, mode, t] = this.Z[st.idx];
+const aw = st.awake;
+const MC = { Cool: '#7DBEFF', Heat: '#FFA766', Auto: '#C3B4FF', Dry: '#7FDCD1', Fan: '#D3DAE2', Off: '#A7B0BC', Offline: '#FF8A8A' };
+const MD = { Cool: '#7E9FC4', Heat: '#C4936E', Auto: '#A196C4', Dry: '#7FB3AC', Fan: '#9AA2AD', Off: '#8A93A0', Offline: '#C27A7A' };
+const main = aw ? '#F2F4F7' : '#8A93A0';
+return {
+showDetail: st.detail, showGlance: !st.detail, off: st.off,
+awake: aw, asleep: !aw,
+bgClass: aw ? 'wp' : 'wpdim',
+idx: st.idx,
+name,
+room: room.toFixed(1) + '°',
+modeText: mode === 'Offline' ? 'Offline · last known' : mode === 'Off' ? 'Off' : mode + ' · target ' + t + '°',
+timeStyle: 'font-size:28px;font-weight:300;letter-spacing:-0.01em;color:' + main + ';',
+nameStyle: 'font-size:18px;font-weight:600;color:' + main + ';',
+tempStyle: 'font-size:112px;font-weight:300;letter-spacing:-0.04em;line-height:1;color:' + (mode === 'Offline' ? '#5C6470' : main) + ';',
+modeStyle: 'font-size:18px;font-weight:500;color:' + (aw ? MC[mode] : MD[mode]) + ';',
+dots: this.Z.map((z, k) => ({ style: 'height:6px;border-radius:3px;' + (k === st.idx ? 'width:18px;background:' + main + ';' : 'width:6px;background:' + (z[2] === 'Offline' ? '#8A4A4A' : '#3E4550') + ';') })),
+holdBar: 'height:4px;background:#F2F4F7;' + (st.holding ? 'width:100%;transition:width 600ms linear;' : 'width:0;transition:none;'),
+hint: st.holding ? 'Keep holding to open ' + name + '…' : aw ? 'Swipe to change zone · hold to open' : 'Dim · Off at 1 min · tap to wake',
+hintStyle: 'font-size:13px;font-weight:500;color:' + (st.holding ? '#F2F4F7' : aw ? '#B4BCC8' : '#6E7682') + ';',
+closeDetail: (i) => { this.setState({ detail: false, idx: typeof i === 'number' ? i : st.idx }); this.wake(); },
+pd: (e) => {
+if (this.state.off) { this.consumed = true; this.sx = null; clearTimeout(this.holdT); this.wake(); return; }
+this.sx = e.clientX; this.sy = e.clientY; this.longFired = false;
+this.setState({ holding: true });
+clearTimeout(this.holdT);
+this.holdT = setTimeout(() => { this.longFired = true; this.sx = null; clearTimeout(this.dimT); clearTimeout(this.offT); this.setState({ holding: false, detail: true, awake: true }); }, 600);
+},
+pm: (e) => {
+if (this.sx == null) return;
+if (Math.abs(e.clientX - this.sx) > 10 || Math.abs(e.clientY - this.sy) > 10) { clearTimeout(this.holdT); if (this.state.holding) this.setState({ holding: false }); }
+},
+pc: () => { clearTimeout(this.holdT); this.sx = null; if (this.state.holding) this.setState({ holding: false }); },
+pu: (e) => {
+clearTimeout(this.holdT);
+if (this.consumed) { this.consumed = false; return; }
+if (this.longFired || this.sx == null) { this.sx = null; return; }
+const dx = e.clientX - this.sx, dy = e.clientY - this.sy;
+this.sx = null;
+this.setState({ holding: false });
+if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { this.setState({ idx: (st.idx + (dx < 0 ? 1 : 9)) % 10 }); this.wake(); }
+else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) this.wake();
+}
+};
+}
+}
+</script>
+</body>
+</html>

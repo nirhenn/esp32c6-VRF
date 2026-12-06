@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wi-Fi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:default}
+@keyframes wspin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; background: #000000; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums; user-select: none">
+
+<sc-if value="{{vHome}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Back to home" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">Wi-Fi</h1>
+</div>
+<span style="font-size: 12px; color: #98A2B3">2.4 GHz only · station mode</span>
+</div>
+
+<sc-if value="{{hasNet}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 14px; background: #12161B; border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C9D1DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.3a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/></svg>{{cur.ssid}}</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Connected</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #98A2B3">IP address</span><span style="font-size: 14px; font-weight: 600">{{cur.ip}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #98A2B3">Hostname</span><span style="font-size: 14px; font-weight: 600">esp32c6</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #98A2B3">Signal</span><span style="font-size: 14px; font-weight: 600">{{cur.rssi}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #98A2B3">Security</span><span style="font-size: 14px; font-weight: 600">{{cur.sec}}</span></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{noNet}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 18px 14px; background: #12161B; border: 1.5px dashed #3A424D; border-radius: 16px">
+<span style="font-size: 18px; font-weight: 700">No network saved</span>
+<span style="font-size: 13px; color: #98A2B3">CCM, Matter and Electra Cloud need Wi-Fi. Scan to choose a 2.4 GHz network.</span>
+</div>
+</sc-if>
+
+<div style="display: flex; gap: 10px">
+<button type="button" onClick="{{startScan}}" style="flex: 1 1 auto; height: 52px; border-radius: 14px; background: #E8EEF6; border: 0; color: #0A0D12; font-size: 15px; font-weight: 700">{{scanLabel}}</button>
+<sc-if value="{{hasNet}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{forget}}" style="width: 132px; height: 52px; border-radius: 14px; background: transparent; border: 1.5px solid #6B2A2A; color: #FF8A8A; font-size: 15px; font-weight: 600">Forget</button>
+</sc-if>
+</div>
+<span style="font-size: 12px; color: #98A2B3; margin-top: auto">Credentials are saved to encrypted storage only after the bridge gets an IP address.</span>
+</sc-if>
+
+<sc-if value="{{vScan}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 12px">
+<button type="button" onClick="{{toHome}}" aria-label="Back" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; box-sizing: border-box; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">Choose network</h1>
+</div>
+<button type="button" onClick="{{startScan}}" disabled="{{scanning}}" style="height: 48px; padding: 0 16px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 14px; font-weight: 600">Rescan</button>
+</div>
+<sc-if value="{{scanning}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; height: 52px; font-size: 14px; color: #7DB8FF; font-weight: 600"><span style="width: 18px; height: 18px; border-radius: 50%; border: 3px solid #1F4A7A; border-top-color: #7DB8FF; box-sizing: border-box; animation: wspin 0.8s linear infinite" aria-hidden="true"></span>Scanning 2.4 GHz channels…</div>
+</sc-if>
+<sc-if value="{{scanned}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{nets}}" as="n" hint-placeholder-count="5">
+<button type="button" onClick="{{n.pick}}" disabled="{{n.disabled}}" style="{{n.style}}">
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 1px"><span style="font-size: 15px; font-weight: 600">{{n.ssid}}</span><span style="{{n.subStyle}}">{{n.sub}}</span></span>
+<span style="font-size: 12px; color: #98A2B3">{{n.rssi}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{vPw}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px; height: 48px">
+<button type="button" onClick="{{toScan}}" aria-label="Back to networks" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; box-sizing: border-box; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">{{sel.ssid}}</h1>
+<span style="font-size: 12px; color: #98A2B3">{{sel.sec}} · {{sel.rssi}}</span>
+</div>
+</div>
+<div style="display: flex; gap: 8px">
+<div role="textbox" aria-label="Password" style="{{fieldStyle}}"><span style="{{pwTextStyle}}">{{pwShown}}</span><span style="width: 2px; height: 24px; background: #7DB8FF" aria-hidden="true"></span></div>
+<button type="button" onPointerDown="{{revealOn}}" onPointerUp="{{revealOff}}" onPointerLeave="{{revealOff}}" aria-label="Hold to show password" style="width: 64px; height: 52px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 12px; background: #12161B; border: 1px solid #232A33; color: #C9D1DB; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span style="font-size: 12px; font-weight: 600">Hold</span></button>
+</div>
+<span style="{{pwHintStyle}}">{{pwHint}}</span>
+<div style="display: flex; flex-direction: column; gap: 5px; margin-top: auto">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; gap: 4px; justify-content: center">
+<sc-for list="{{r.keys}}" as="k" hint-placeholder-count="10">
+<button type="button" onClick="{{k.press}}" aria-label="{{k.aria}}" style="{{k.style}}">{{k.label}}</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{vConn}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 2px; height: 48px; justify-content: center">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">{{connTitle}}</h1>
+<span style="font-size: 12px; color: #98A2B3">{{sel.ssid}} · {{sel.sec}}</span>
+</div>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<li style="{{s.row}}"><span style="{{s.icon}}">{{s.mark}}</span><span style="flex: 1 1 auto">{{s.label}}</span><span style="font-size: 12px; color: #98A2B3">{{s.note}}</span></li>
+</sc-for>
+</ol>
+<sc-if value="{{failed}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 14px; border-radius: 14px; background: #2A1212; border: 1px solid #6B2A2A; font-size: 14px; line-height: 1.4; color: #FFB3B3">Couldn’t join — the access point rejected the password. {{keptNote}}</div>
+</sc-if>
+<sc-if value="{{ok}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 14px; border-radius: 14px; background: #0F2A1C; border: 1px solid #2C6B47">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #9FD9B5">IP address</span><span style="font-size: 15px; font-weight: 700">192.168.68.57</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #9FD9B5">Hostname</span><span style="font-size: 15px; font-weight: 700">esp32c6</span></div>
+</div>
+</sc-if>
+<div style="display: flex; gap: 10px; margin-top: auto">
+<sc-if value="{{failed}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{toPw}}" style="flex: 1 1 0; height: 52px; border-radius: 14px; background: #E8EEF6; border: 0; color: #0A0D12; font-size: 15px; font-weight: 700">Edit password</button>
+</sc-if>
+<sc-if value="{{ok}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{finish}}" style="flex: 1 1 0; height: 52px; border-radius: 14px; background: #E8EEF6; border: 0; color: #0A0D12; font-size: 15px; font-weight: 700">Done</button>
+</sc-if>
+<sc-if value="{{notOk}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{cancelConn}}" style="flex: 1 1 0; height: 52px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 15px; font-weight: 600">Cancel</button>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"simulateFailure":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.NETS = [
+{ ssid: 'HomeNet', sec: 'WPA2', rssi: '−58 dBm' },
+{ ssid: 'HomeNet-Guest', sec: 'WPA2', rssi: '−64 dBm' },
+{ ssid: 'Office-IoT', sec: 'WPA3', rssi: '−71 dBm' },
+{ ssid: 'Neighbor_2G', sec: 'WPA2', rssi: '−79 dBm' },
+{ ssid: 'OldRouter', sec: 'WEP', rssi: '−83 dBm', unsupported: true }
+];
+this.state = {
+view: 'home', scanning: false,
+cur: { ssid: 'HomeNet', ip: '192.168.68.41', rssi: '−58 dBm · good', sec: 'WPA2-Personal' },
+sel: this.NETS[1], pw: '', kb: 'abc', reveal: false, err: '', step: 0, result: null
+};
+this.timers = [];
+}
+componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); }
+later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+scan() {
+this.setState({ view: 'scan', scanning: true });
+this.later(() => this.setState({ scanning: false }), 1100);
+}
+connect() {
+const pw = this.state.pw;
+if (pw.length < 8 || pw.length > 63) { this.setState({ err: 'WPA passwords are 8–63 characters.' }); return; }
+const fail = !!this.props.simulateFailure;
+this.setState({ view: 'conn', step: 0, result: null, err: '' });
+this.later(() => this.setState({ step: 1 }), 800);
+if (fail) { this.later(() => this.setState({ result: 'fail' }), 2000); return; }
+this.later(() => this.setState({ step: 2 }), 1700);
+this.later(() => this.setState({ step: 3 }), 2600);
+this.later(() => this.setState({ step: 4, result: 'ok' }), 3300);
+}
+keyRows() {
+const kb = this.state.kb;
+const L = kb === '123' ? ['1234567890', '@#$%&*-+=', '._!?,/:'] : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const up = kb === 'ABC';
+const base = 'height:50px;border-radius:10px;font-size:18px;font-weight:500;padding:0;box-sizing:border-box;min-width:0;';
+const key = base + 'flex:1 1 0;background:#1A2028;border:1px solid #2A323D;color:#F2F4F7;';
+const fn = base + 'background:#12161B;border:1px solid #2A323D;color:#C9D1DB;font-size:14px;font-weight:600;';
+const type = (ch) => () => this.setState({ pw: (this.state.pw + ch).slice(0, 63), err: '', kb: this.state.kb === 'ABC' ? 'abc' : this.state.kb });
+const ch = (c) => ({ label: up ? c.toUpperCase() : c, aria: c, style: key, press: type(up ? c.toUpperCase() : c) });
+const r1 = L[0].split('').map(ch);
+const r2 = L[1].split('').map(ch);
+const shiftLabel = kb === '123' ? '' : up ? '⇧ on' : '⇧';
+const r3 = [{ label: kb === '123' ? '' : shiftLabel, aria: 'Shift', style: fn + 'flex:1.5 1 0;' + (up ? 'background:#E8EEF6;color:#0A0D12;' : '') + (kb === '123' ? 'visibility:hidden;' : ''), press: () => kb !== '123' && this.setState({ kb: up ? 'abc' : 'ABC' }) }]
+.concat(L[2].split('').map(ch))
+.concat([{ label: '⌫', aria: 'Delete', style: fn + 'flex:1.5 1 0;font-size:18px;', press: () => this.setState({ pw: this.state.pw.slice(0, -1) }) }]);
+const r4 = [
+{ label: kb === '123' ? 'abc' : '123', aria: 'Switch keyboard', style: fn + 'flex:1.5 1 0;', press: () => this.setState({ kb: kb === '123' ? 'abc' : '123' }) },
+{ label: 'space', aria: 'Space', style: fn + 'flex:4.5 1 0;', press: type(' ') },
+{ label: 'Connect', aria: 'Connect', style: base + 'flex:3 1 0;background:#E8EEF6;border:0;color:#0A0D12;font-size:15px;font-weight:700;', press: () => this.connect() }
+];
+return [{ keys: r1 }, { keys: r2 }, { keys: r3 }, { keys: r4 }];
+}
+renderVals() {
+const s = this.state;
+const v = s.view;
+const nets = this.NETS.map((n) => {
+const current = n.ssid === s.cur.ssid;
+return {
+ssid: n.ssid, rssi: n.rssi,
+sub: n.unsupported ? n.sec + ' · not supported' : current ? n.sec + ' · connected' : n.sec,
+subStyle: 'font-size:12px;font-weight:500;color:' + (n.unsupported ? '#FF8A8A' : current ? '#7BE0A3' : '#98A2B3') + ';',
+disabled: !!n.unsupported || current,
+style: 'height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-radius:12px;color:#F2F4F7;text-align:left;' + (n.unsupported ? 'background:#0A0B0D;border:1px solid #1E242C;opacity:0.6;' : current ? 'background:#0F1F17;border:1px solid #2C6B47;' : 'background:#12161B;border:1px solid #232A33;'),
+pick: () => this.setState({ view: 'pw', sel: n, pw: '', kb: 'abc', err: '' })
+};
+});
+const fail = s.result === 'fail';
+const labels = ['Associating with access point', 'Authenticating (' + s.sel.sec + ')', 'Getting IP address (DHCP)', 'Saving to encrypted storage'];
+const steps = labels.map((label, i) => {
+const done = i < s.step && !(fail && i === 1);
+const bad = fail && i === 1;
+const active = !fail && i === s.step && s.result !== 'ok';
+const circle = 'width:24px;height:24px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-sizing:border-box;';
+return {
+label,
+mark: done ? '✓' : bad ? '!' : active ? '' : String(i + 1),
+note: done ? 'done' : bad ? 'rejected' : active ? 'working…' : '',
+icon: circle + (done ? 'background:#0F2A1C;color:#7BE0A3;' : bad ? 'background:#3A1414;color:#FF8A8A;' : active ? 'border:3px solid #1F4A7A;border-top-color:#7DB8FF;animation:wspin 0.8s linear infinite;' : 'border:1.5px solid #3A424D;color:#98A2B3;'),
+row: 'display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:12px;font-size:14px;' + (active ? 'background:#0B1726;border:1.5px solid #1F4A7A;color:#F2F4F7;font-weight:600;' : bad ? 'background:#1A0C0C;border:1px solid #6B2A2A;color:#FFB3B3;' : 'border:1px solid transparent;color:' + (done ? '#C9D1DB' : '#98A2B3') + ';')
+};
+});
+const masked = s.pw.replace(/./g, '•');
+return {
+vHome: v === 'home', vScan: v === 'scan', vPw: v === 'pw', vConn: v === 'conn',
+hasNet: !!s.cur, noNet: !s.cur,
+cur: s.cur || { ssid: '', ip: '', rssi: '', sec: '' },
+scanLabel: s.cur ? 'Change network' : 'Scan networks',
+scanning: s.scanning, scanned: !s.scanning,
+nets, sel: s.sel,
+pwShown: s.pw ? (s.reveal ? s.pw : masked) : 'Password',
+pwTextStyle: 'flex:1 1 auto;font-size:' + (s.pw && !s.reveal ? '22px;letter-spacing:2px;' : '17px;') + 'color:' + (s.pw ? '#F2F4F7' : '#6E7682') + ';white-space:nowrap;overflow:hidden;',
+fieldStyle: 'flex:1 1 auto;height:52px;display:flex;align-items:center;gap:2px;padding:0 14px;border-radius:12px;background:#0C0F13;box-sizing:border-box;border:1.5px solid ' + (s.err ? '#FF8A8A' : '#2F5E92') + ';overflow:hidden;',
+pwHint: s.err || (s.pw.length + ' characters · hidden after you connect'),
+pwHintStyle: 'font-size:12px;font-weight:600;color:' + (s.err ? '#FF8A8A' : '#98A2B3') + ';',
+rows: v === 'pw' ? this.keyRows() : [],
+revealOn: () => this.setState({ reveal: true }),
+revealOff: () => s.reveal && this.setState({ reveal: false }),
+steps,
+failed: fail, ok: s.result === 'ok', notOk: s.result !== 'ok',
+connTitle: fail ? 'Couldn’t connect' : s.result === 'ok' ? 'Connected' : 'Connecting…',
+keptNote: s.cur ? 'Still connected to ' + s.cur.ssid + '.' : 'No network is saved yet.',
+startScan: () => this.scan(),
+toHome: () => this.setState({ view: 'home' }),
+toScan: () => this.setState({ view: 'scan', pw: '', err: '' }),
+toPw: () => this.setState({ view: 'pw', result: null, step: 0 }),
+cancelConn: () => { this.timers.forEach((t) => clearTimeout(t)); this.timers = []; this.setState({ view: 'pw', result: null, step: 0 }); },
+finish: () => this.setState({ view: 'home', pw: '', cur: { ssid: s.sel.ssid, ip: '192.168.68.57', rssi: s.sel.rssi, sec: s.sel.sec + '-Personal' } }),
+forget: () => this.setState({ cur: null })
+};
+}
+}
+</script>
+</body>
+</html>
