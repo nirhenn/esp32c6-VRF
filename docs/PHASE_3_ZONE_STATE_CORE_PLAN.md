@@ -1,6 +1,7 @@
 # Phase 3 — bounded multi-zone state core plan
 
-Status: **in progress** on `phase/3-zone-state-core`
+Status: **implementation and verification complete; review pending** on
+`phase/3-zone-state-core`
 
 Tracking: umbrella issue `#8`; command scheduler `#9`; deterministic
 simulation/resource verification `#10`; zone registry/snapshots `#11`; and
@@ -176,7 +177,38 @@ all affected firmware profile builds. Record application, IRAM, DRAM, and OTA
 partition margins. Never stage local SDKs, generated builds, `sdkconfig`, Wi-Fi
 credentials, Matter or HAP setup data, captures, or flash dumps.
 
-## 10. Exit gate
+## 10. Verification evidence
+
+Verification was run on 2026-12-06 with ESP-IDF 5.5.6, ESP-Matter 1.5,
+ESP HomeKit SDK 1.2.0, and the ESP32-C6 target. No firmware was flashed and no
+NVS, commissioning, or eFuse state was changed.
+
+`scripts/test-host.sh` passes the type, registry, command queue, persistence,
+profile-composition, simulated-zone, and deterministic scenario suites. The
+scenario suite covers 0, 1, 6, 8, 9, and 64 discovered zones; rejection of a
+sixty-fifth slot and ninth enabled zone; six-zone concurrent snapshot/command
+traffic; DHCP-stable identity; missing/return identity; explicit CCM remap;
+and scheduler fairness while a busy zone is continuously replenished.
+Persistence tests cover normal six-zone reboot, volatile-state exclusion,
+newest-generation corruption fallback, interrupted writes, truncation,
+unknown future schemas, and atomic restore failure.
+
+Shell syntax, repository secret/artifact preflight, staged-diff checks, and
+all three firmware profiles pass. Each application uses a 5 MiB OTA slot:
+
+| Profile | Binary bytes | SHA-256 | OTA free | Static D/IRAM used | Static D/IRAM free | Flash used |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `zigbee-matter` | 2,436,384 | `61327cd42c1eee582257dfe58285a389bd32c047d892ffa50174fe02d291587d` | 2,806,496 (54%) | 289,652 | 162,460 | 2,264,744 |
+| `zigbee-hap` | 1,722,176 | `0072f883004913c9bf457a4584c9fb725620a612fa68c16fd57e27dd9cc41b77` | 3,520,704 (67%) | 222,504 | 229,608 | 1,570,354 |
+| `zigbee-probe` | 1,720,320 | `93198510b8284f8d781443ce7f0b47b03d061fefa7cb0f77978765d1ebf2320b` | 3,522,560 (67%) | 220,774 | 231,338 | 1,569,922 |
+
+The Matter profile was additionally rebuilt from an empty ignored
+`managed_components/` cache. ESP-IDF first discovers the external CHIP
+manifests and requests a configure rerun; a second invocation completes the
+clean build. Generated SDKs, caches, build directories, local Wi-Fi defaults,
+and binaries remain ignored and are not PR artifacts.
+
+## 11. Exit gate
 
 Phase 3 is complete only when:
 
