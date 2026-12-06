@@ -22,6 +22,9 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
 - [Phase 4 CCM mock-integration plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md) —
   dual-dialect parsing and detection, simulator, bounded discovery, serialized
   worker, fault injection, and evidence gates.
+- [Phase 4 CCM discovery design](PHASE_4_CCM_DISCOVERY_DESIGN.md) — numeric
+  subnet boundary, fixed-capacity scan state machine, cancellation, rate limits,
+  validation, and ESP-IDF adapter contract for issue `#17`.
 - [CCM15 protocol provenance](CCM15_PROTOCOL_PROVENANCE.md) — pinned upstream
   behavioral reference, dialect boundary, and physical-validation limits.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
