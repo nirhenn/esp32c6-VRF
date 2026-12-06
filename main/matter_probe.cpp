@@ -8,10 +8,12 @@
 #include "esp_log.h"
 #include "esp_matter.h"
 #include "esp_matter_bridge.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <app/server/Server.h>
 #include <platform/CHIPDeviceLayer.h>
+#include <setup_payload/OnboardingCodesUtil.h>
 
 #include "simulated_zones.h"
 
@@ -58,6 +60,40 @@ esp_err_t FailStart(esp_err_t error)
 {
     g_state.store(MatterProbeState::kFailed);
     return error;
+}
+
+esp_err_t RecoverBridgeMetadataAndRestart()
+{
+    {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        if (CurrentFabricCount() != 0) {
+            ESP_LOGE(kTag,
+                     "Refusing automatic bridge repair on a commissioned "
+                     "Matter fabric");
+            return ESP_ERR_INVALID_STATE;
+        }
+    }
+
+    ESP_LOGE(kTag,
+             "PHASE2_MATTER_BRIDGE_RECOVERY reason=endpoint_resume_failed "
+             "scope=matter_allocator,matter_bridge_metadata "
+             "preserve=zigbee,app");
+    esp_err_t result = esp_matter_bridge::factory_reset();
+    if (result == ESP_OK) {
+        result = esp_matter::factory_reset();
+    }
+    if (result != ESP_OK) {
+        ESP_LOGE(kTag, "Matter metadata recovery failed: %s",
+                 esp_err_to_name(result));
+        return result;
+    }
+
+    // The Matter allocator and bridge endpoint table must start from the same
+    // generation. factory_reset schedules the reboot; the delay and explicit
+    // restart are only a fallback if that scheduled work does not run.
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    esp_restart();
+    return ESP_ERR_INVALID_STATE;
 }
 
 esp_err_t AttributeUpdate(attribute::callback_type_t type, uint16_t endpoint_id,
@@ -271,7 +307,11 @@ esp_err_t MatterProbe_Start()
                 &g_zones[index]);
         }
         if (device == nullptr) {
-            return FailStart(ESP_ERR_NO_MEM);
+            // esp_matter::factory_reset() clears the dynamic endpoint
+            // allocator. Firmware predating the coordinated reset retained
+            // the bridge endpoint table, leaving the two stores inconsistent.
+            // Repair both Matter-owned metadata stores and reboot once.
+            return FailStart(RecoverBridgeMetadataAndRestart());
         }
         g_zones[index].matter_endpoint = endpoint::get_id(device->endpoint);
         g_zone_endpoints[index].store(g_zones[index].matter_endpoint);
@@ -288,13 +328,24 @@ esp_err_t MatterProbe_Start()
         pdPASS) {
         return FailStart(ESP_ERR_NO_MEM);
     }
+    bool commissionable = false;
     {
         // Matter has started its own task by this point. Protect the fabric
         // table read performed from the application startup task.
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         RefreshOperationalState();
+        commissionable = g_fabric_count.load() == 0;
     }
     ESP_LOGI(kTag, "PHASE2_MATTER_READY aggregator=%u zones=6", aggregator_id);
+#if !CONFIG_APP_RELEASE_BUILD
+    if (commissionable) {
+        ESP_LOGW(kTag,
+                 "PHASE2_MATTER_ONBOARDING_PRIVATE output=serial "
+                 "do_not_publish=true");
+        PrintOnboardingCodes(chip::RendezvousInformationFlags(
+            chip::RendezvousInformationFlag::kBLE));
+    }
+#endif
     return ESP_OK;
 }
 
@@ -318,14 +369,20 @@ esp_err_t MatterProbe_FactoryReset()
         return ESP_ERR_INVALID_STATE;
     }
 
-    // esp_matter::factory_reset() clears the Matter KVS and schedules a reboot.
-    // Do not call esp_matter_bridge::factory_reset(): the bridge namespace holds
-    // the stable dynamic endpoint IDs. Zigbee and application NVS are separate.
+    // The allocator in Matter KVS and the bridge endpoint table are a single
+    // consistency unit. Clear the bridge table first; esp_matter::factory_reset
+    // then clears fabrics and Matter-managed Wi-Fi and schedules a reboot.
+    // Zigbee and application NVS use separate namespaces and are preserved.
     ESP_LOGW(kTag,
-             "PHASE2_MATTER_RESET scope=fabrics,matter_wifi preserve=bridge_ids,zigbee,app");
+             "PHASE2_MATTER_RESET "
+             "scope=fabrics,matter_wifi,matter_bridge_metadata "
+             "preserve=zigbee,app");
     g_state.store(MatterProbeState::kStarting);
     g_fabric_count.store(0);
-    const esp_err_t result = esp_matter::factory_reset();
+    esp_err_t result = esp_matter_bridge::factory_reset();
+    if (result == ESP_OK) {
+        result = esp_matter::factory_reset();
+    }
     if (result != ESP_OK) {
         g_state.store(MatterProbeState::kFailed);
     }

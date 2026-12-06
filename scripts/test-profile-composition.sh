@@ -44,8 +44,17 @@ require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
     'esp_matter::factory_reset();' \
     "Matter reset must use the scoped ESP-Matter factory reset"
 require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
-    'Do not call esp_matter_bridge::factory_reset()' \
-    "Matter reset must preserve stable bridge endpoint identities"
+    'esp_matter_bridge::factory_reset();' \
+    "Matter reset must clear bridge metadata with the endpoint allocator"
+require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
+    'PHASE2_MATTER_BRIDGE_RECOVERY' \
+    "Matter startup must recover legacy split reset metadata"
+require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
+    'PrintOnboardingCodes' \
+    "Commissionable Matter firmware must emit private development pairing data"
+require_text "$PROJECT_ROOT/main/matter_probe.cpp" \
+    '#if !CONFIG_APP_RELEASE_BUILD' \
+    "Release firmware must not log Matter onboarding credentials"
 require_text "$PROJECT_ROOT/patches/esp-matter-v1.5-hmac-nvs.patch" \
     'nvs_flash_read_security_cfg_v2(scheme, &cfg)' \
     "Matter NVS must use the registered HMAC-capable security scheme"
