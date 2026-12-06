@@ -37,6 +37,8 @@ public:
                                int64_t now_us);
     Status RecordError(ZoneId zone_id, int32_t error);
     Status SetRequestedState(const HvacCommand &command);
+    Status ReplaceRequestedState(ZoneId zone_id,
+                                 const RequestedZoneState &requested);
     Status SetRequestedResult(ZoneId zone_id, uint64_t sequence,
                               FieldMask fields, CommandStatus status,
                               int32_t error);

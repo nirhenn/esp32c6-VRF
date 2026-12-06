@@ -431,6 +431,26 @@ Status ZoneRegistry::SetRequestedState(const HvacCommand &command)
     return Status::kOk;
 }
 
+Status ZoneRegistry::ReplaceRequestedState(
+    ZoneId zone_id, const RequestedZoneState &requested)
+{
+    if ((requested.fields != 0 && !IsValidFieldMask(requested.fields)) ||
+        (requested.fields != 0 && requested.sequence == 0) ||
+        (requested.fields != 0 && requested.deadline_us <= 0)) {
+        return Status::kInvalidArgument;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    const int index = IndexForIdLocked(zone_id);
+    if (index < 0) {
+        return Status::kNotFound;
+    }
+    if (!zones_[index].configuration.enabled && requested.fields != 0) {
+        return Status::kDisabled;
+    }
+    zones_[index].requested = requested;
+    return Status::kOk;
+}
+
 Status ZoneRegistry::SetRequestedResult(ZoneId zone_id, uint64_t sequence,
                                         FieldMask fields,
                                         CommandStatus status, int32_t error)
