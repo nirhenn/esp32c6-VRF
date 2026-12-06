@@ -41,7 +41,7 @@ NvsZoneBlobStore::~NvsZoneBlobStore()
 Status NvsZoneBlobStore::Open(const char *name_space)
 {
     if (name_space == nullptr || name_space[0] == '\0' ||
-        std::strlen(name_space) > 15) {
+        std::memchr(name_space, '\0', 16) == nullptr) {
         return Status::kInvalidArgument;
     }
     Close();

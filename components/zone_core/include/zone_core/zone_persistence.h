@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 
 #include "zone_core/zone_registry.h"
 #include "zone_core/zone_types.h"
@@ -49,6 +50,7 @@ private:
                          DecodedRecord *record);
 
     ZoneBlobStore &store_;
+    std::mutex mutex_;
     std::array<uint8_t, kMaxZonePersistenceRecordSize> buffer_{};
     // Persistence is expected to be long-lived/static on the device. Keep the
     // maximum-sized decode workspace here instead of consuming the ESP task

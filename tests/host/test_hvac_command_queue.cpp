@@ -140,6 +140,26 @@ int main()
     assert(results[count - 1].sequence == expires.sequence);
     assert(results[count - 1].status == CommandStatus::kTimedOut);
 
+    HvacCommand inflight_expires = Power(ids[2], true, 50);
+    assert(queue.Submit(&inflight_expires, 40) == Status::kOk);
+    assert(queue.DequeueNext(41, &dispatched));
+    assert(dispatched.zone_id == ids[2]);
+    queue.Expire(50);
+    assert(queue.PendingZoneCount() == 0);
+    assert(queue.CompleteDispatched(ids[2], CommandStatus::kTimedOut, 0, 50) ==
+           Status::kNotFound);
+
+    HvacCommand disabled_before_dispatch = Power(ids[2], true, 1000);
+    assert(queue.Submit(&disabled_before_dispatch, 60) == Status::kOk);
+    assert(registry.SetZoneEnabled(ids[2], false) == Status::kOk);
+    assert(!queue.DequeueNext(61, &dispatched));
+    assert(queue.PendingZoneCount() == 0);
+    count = queue.SnapshotResults(results.data(), results.size());
+    assert(count >= 1);
+    assert(results[count - 1].sequence == disabled_before_dispatch.sequence);
+    assert(results[count - 1].status == CommandStatus::kRejected);
+    assert(results[count - 1].error == static_cast<int32_t>(Status::kDisabled));
+
     for (std::size_t index = 0; index < kCommandResultCapacity + 5; ++index) {
         HvacCommand rejected = Power(999999, true, 3000 + index);
         assert(queue.Submit(&rejected, 100) == Status::kNotFound);

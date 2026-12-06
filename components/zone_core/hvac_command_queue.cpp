@@ -300,6 +300,9 @@ void HvacCommandQueue::ExpireLocked(int64_t now_us)
             ClearFieldLocked(&bucket, index);
         }
         RefreshRegistryRequestedLocked(&bucket);
+        if (bucket.dispatched_fields == 0) {
+            bucket.in_flight = false;
+        }
         if (bucket.fields == 0 && !bucket.in_flight) {
             bucket = PendingBucket{};
         }
@@ -329,6 +332,29 @@ bool HvacCommandQueue::DequeueNext(int64_t now_us, HvacCommand *command)
         if (!bucket.active || bucket.in_flight || bucket.fields == 0) {
             continue;
         }
+        ZoneSnapshot dispatch_snapshot{};
+        const Status snapshot_status =
+            registry_.Snapshot(bucket.zone_id, now_us, &dispatch_snapshot);
+        if (snapshot_status != Status::kOk ||
+            !dispatch_snapshot.configuration.enabled) {
+            const Status rejection = snapshot_status == Status::kOk
+                                         ? Status::kDisabled
+                                         : snapshot_status;
+            for (std::size_t field_index = 0; field_index < kFieldCount;
+                 ++field_index) {
+                const FieldMask field = FieldForIndex(field_index);
+                if ((bucket.fields & field) != 0) {
+                    PushResultLocked(CommandResult{
+                        bucket.zone_id, bucket.sequences[field_index], field,
+                        CommandStatus::kRejected,
+                        static_cast<int32_t>(rejection)});
+                }
+            }
+            (void)registry_.ReplaceRequestedState(bucket.zone_id,
+                                                   RequestedZoneState{});
+            bucket = PendingBucket{};
+            continue;
+        }
         *command = HvacCommand{};
         command->zone_id = bucket.zone_id;
         command->fields = bucket.fields;
@@ -351,13 +377,6 @@ bool HvacCommandQueue::DequeueNext(int64_t now_us, HvacCommand *command)
         }
         bucket.dispatched_fields = bucket.fields;
         bucket.dispatched_values = command->values;
-        ZoneSnapshot dispatch_snapshot{};
-        if (registry_.Snapshot(bucket.zone_id, now_us, &dispatch_snapshot) !=
-            Status::kOk) {
-            bucket.dispatched_fields = 0;
-            bucket.dispatched_sequences.fill(0);
-            return false;
-        }
         bucket.dispatched_confirmed_version =
             dispatch_snapshot.confirmed.version;
         bucket.in_flight = true;

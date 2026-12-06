@@ -285,6 +285,7 @@ Status ZonePersistence::ReadAndDecode(std::size_t slot,
 
 Status ZonePersistence::Save(const ZoneRegistry &registry)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     ControllerBinding binding{};
     int newest_slot = -1;
     uint32_t newest_generation = 0;
@@ -344,6 +345,7 @@ Status ZonePersistence::Load(ZoneRegistry *registry)
     if (registry == nullptr) {
         return Status::kInvalidArgument;
     }
+    std::lock_guard<std::mutex> lock(mutex_);
     int newest = -1;
     uint32_t newest_generation = 0;
     uint32_t newest_unknown_generation = 0;

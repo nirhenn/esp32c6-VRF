@@ -198,15 +198,23 @@ all three firmware profiles pass. Each application uses a 5 MiB OTA slot:
 
 | Profile | Binary bytes | SHA-256 | OTA free | Static D/IRAM used | Static D/IRAM free | Flash used |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| `zigbee-matter` | 2,436,384 | `61327cd42c1eee582257dfe58285a389bd32c047d892ffa50174fe02d291587d` | 2,806,496 (54%) | 289,652 | 162,460 | 2,264,744 |
-| `zigbee-hap` | 1,722,176 | `0072f883004913c9bf457a4584c9fb725620a612fa68c16fd57e27dd9cc41b77` | 3,520,704 (67%) | 222,504 | 229,608 | 1,570,354 |
-| `zigbee-probe` | 1,720,320 | `93198510b8284f8d781443ce7f0b47b03d061fefa7cb0f77978765d1ebf2320b` | 3,522,560 (67%) | 220,774 | 231,338 | 1,569,922 |
+| `zigbee-matter` | 2,436,384 | `faee4c81e6dff7876d52ab1f36abb2d939b6e182ac7b922765fd9c6fb90f9072` | 2,806,496 (54%) | 289,652 | 162,460 | 2,264,744 |
+| `zigbee-hap` | 1,722,176 | `e6efaf1092c10cc4d9402ed5a678a91d1ce611db1da0e759c0087eb6e6c7afdd` | 3,520,704 (67%) | 222,504 | 229,608 | 1,570,354 |
+| `zigbee-probe` | 1,720,320 | `0c9c96c3d30ed1f87fe0ff5a30c1b4ac103d7cba1577b9afc8d9b3c02b286ca3` | 3,522,560 (67%) | 220,774 | 231,338 | 1,569,922 |
 
 The Matter profile was additionally rebuilt from an empty ignored
 `managed_components/` cache. ESP-IDF first discovers the external CHIP
 manifests and requests a configure rerun; a second invocation completes the
 clean build. Generated SDKs, caches, build directories, local Wi-Fi defaults,
 and binaries remain ignored and are not PR artifacts.
+
+Code and security review identified and resolved three issues before push:
+the queue now releases an in-flight bucket when its final dispatched field
+expires; queued work is rejected rather than dispatched if its zone is removed
+or disabled before dequeue; and the persistence workspace is serialized across
+save/load calls. NVS namespace validation now performs a bounded terminator
+check. AddressSanitizer and UndefinedBehaviorSanitizer runs of the scenario and
+persistence suites pass. The final profile builds above include these fixes.
 
 ## 11. Exit gate
 
