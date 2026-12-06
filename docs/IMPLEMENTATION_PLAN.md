@@ -205,6 +205,8 @@ Current implementation evidence:
 
 ## Phase 3 — bounded multi-zone state core
 
+Detailed execution contract: [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).
+
 1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
 2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
    and protocol endpoint/accessory assignments in encrypted NVS.
