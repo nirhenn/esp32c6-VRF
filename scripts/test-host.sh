@@ -9,6 +9,7 @@ ZONE_REGISTRY_BINARY="$BUILD_DIR/test_zone_registry"
 COMMAND_QUEUE_BINARY="$BUILD_DIR/test_hvac_command_queue"
 PERSISTENCE_BINARY="$BUILD_DIR/test_zone_persistence"
 SCENARIOS_BINARY="$BUILD_DIR/test_zone_scenarios"
+CCM_STATUS_PARSER_BINARY="$BUILD_DIR/test_ccm15_status_parser"
 
 mkdir -p "$BUILD_DIR"
 
@@ -66,5 +67,13 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$SCENARIOS_BINARY"
 
 "$SCENARIOS_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    -o "$CCM_STATUS_PARSER_BINARY"
+
+"$CCM_STATUS_PARSER_BINARY"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"
