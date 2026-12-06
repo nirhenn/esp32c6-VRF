@@ -1,0 +1,25 @@
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  repository-and-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Repository safety preflight
+        run: ./scripts/repository-preflight.sh
+      - name: Shell syntax
+        run: ./scripts/check-shell-syntax.sh
+      - name: Firmware profile composition
+        run: ./scripts/test-profile-composition.sh
+      - name: Host model tests
+        run: ./scripts/test-host.sh

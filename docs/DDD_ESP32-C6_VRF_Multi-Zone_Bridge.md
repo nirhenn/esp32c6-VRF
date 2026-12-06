@@ -23,6 +23,12 @@ Three validated firmware profiles are built from the same source:
 - `zigbee-probe`: diagnostic Zigbee image used to capture and validate the
   gateway's interview, attributes, reports, and any required Tuya behavior.
 
+The product-default Apple ecosystem path is `zigbee-matter`: the ESP32-C6 is
+commissioned directly into Apple Home as a native Matter-over-Wi-Fi bridge.
+The Zemismart M6 is used only as the Zigbee coordinator and is not an Apple
+Home or Matter bridge for this product. `zigbee-hap` remains an optional
+alternative firmware profile, not the default Apple integration.
+
 Matter and HAP are separate builds because simultaneous Matter, HAP, Zigbee,
 Wi-Fi, CCM, and LVGL operation does not provide a safe RAM margin on this
 no-PSRAM ESP32-C6. Switching profiles requires serial flashing and an explicit
@@ -102,10 +108,12 @@ For `zigbee-hap`:
 For `zigbee-matter`:
 
 1. Start minimal UI and Matter BLE commissioning.
-2. Let Matter provision Wi-Fi and add the first fabric.
-3. Stop commissioning BLE and release its memory.
-4. Discover CCM and configure zones.
-5. Create Matter bridged endpoints, then start Zigbee and CCM control.
+2. Attach CCM and touchscreen setup to Matter/CHIP's existing Wi-Fi station.
+3. Connect using an existing touchscreen/development network or let Matter
+   commissioning provision the station and add the first fabric.
+4. Stop commissioning BLE and release its memory.
+5. Discover CCM and configure zones.
+6. Create Matter bridged endpoints, then start Zigbee and CCM control.
 
 CCM or ecosystem setup may be deferred. Unconfigured control paths remain
 disabled and no fabricated HVAC state is exposed.
@@ -210,8 +218,18 @@ the Zemismart gateway reliably re-interviews dynamic changes.
 The mandatory compatibility gate pairs six endpoints with the exact Zemismart
 M6 and proves that Smart Life exposes six independently controllable zones. If
 the hub only exposes the first endpoint, capture the interview and traffic and
-test an evidence-based Tuya multi-channel or `0xEF00` model. Never invent DP
-numbers or silently reduce the product to one Zigbee zone.
+evaluate the supported Tuya module/coprocessor product path. Never invent
+`0xEF00` frames, DP numbers, or silently reduce the product to one Zigbee zone.
+
+Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) reserves custom DP IDs 101–160:
+four global inventory/CCM DPs and seven DPs for each of eight stable zone
+slots. The allocation, portal configuration, pairing, authorization, gateway
+conversion, panel behavior, and release gates are normative in
+[TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The DP model is
+approved. The portal audit selects MCU SDK and offers supported Tuya Zigbee
+modules with a generated serial DP protocol; it offers no ESP32-C6 access
+hardware or gateway DP↔ZCL editor. The module/coprocessor path is not considered
+implemented until its exact M6 hardware gate passes.
 
 ### 7.2 Matter
 
@@ -221,7 +239,21 @@ endpoint. Dynamic endpoint IDs are persisted and never reassigned. Missing
 zones remain present but unavailable. The descriptor parts list is updated
 when the user explicitly adds or removes a zone.
 
-Matter owns Wi-Fi commissioning through BLE and QR/manual setup codes. Setup
+The Zemismart M6 may independently bridge paired Zigbee subdevices into Apple
+Home, and a 2026-12-04 field observation found two nearby temperature
+accessories while the M6 was connected. They remained visible with the
+ESP32-C6 powered off and could not be paired individually, excluding this
+firmware as their live source. Any M6 path is not a supported product
+integration, and investigation of the unidentified accessories is out of
+scope. Acceptance requires commissioning this ESP32-C6 directly, verifying
+its Matter node and six bridged zones in Apple Home, and proving operation
+without relying on an M6-provided Matter bridge.
+
+Wi-Fi is mandatory in this profile because it carries both Matter and CCM
+traffic. Matter/CHIP is the sole owner of the station driver, network interface,
+and retry lifecycle. The touchscreen and optional ignored developer credentials
+reuse that station; they do not initialize another stack or enable SoftAP.
+Matter commissioning through BLE may add or replace the station network. Setup
 codes are per device, shown only during commissioning, and excluded from logs
 and diagnostics.
 
@@ -287,7 +319,10 @@ progressive heap loss, and radio reconnect behavior.
   by a later read.
 - Six independent accessories appear in HAP or Matter.
 - The Zemismart M6 exposes six independent Zigbee zones, or the compatibility
-  gate records the precise evidenced Tuya work required.
+  gate records the precise evidenced Tuya work required. For the custom Tuya
+  product, the selected Tuya module must present the PID, the M6 must create the
+  subdevice, and the MCU serial adapter must pass the minimal and multi-zone
+  gates in the Tuya product design.
 - UI and protocol callbacks never block on CCM I/O.
 - Wi-Fi, CCM, or gateway loss does not reset or freeze the panel.
 - No secrets appear in normal, debug, crash, or commissioning logs.

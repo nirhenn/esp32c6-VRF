@@ -38,6 +38,9 @@ public:
     static WifiManager &Instance();
 
     esp_err_t Initialize();
+    // Attach to a Wi-Fi station already initialized by ESP-Matter/CHIP. This
+    // never creates a second netif, initializes Wi-Fi, or changes its mode.
+    esp_err_t InitializeExistingStack();
     esp_err_t Scan();
     esp_err_t Connect(const WifiNetwork &network,
                       const std::string &password);
@@ -70,6 +73,7 @@ private:
     mutable std::mutex mutex_;
     WifiConnectionState state_ = WifiConnectionState::kIdle;
     bool initialized_ = false;
+    bool external_stack_owner_ = false;
     bool scanning_ = false;
     bool intentional_disconnect_pending_ = false;
     bool persist_on_success_ = false;

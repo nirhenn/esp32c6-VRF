@@ -76,6 +76,24 @@ void ClearSecret(std::string &secret)
     secret.clear();
 }
 
+void ClearSensitiveMemory(void *value, size_t length)
+{
+    volatile unsigned char *bytes =
+        static_cast<volatile unsigned char *>(value);
+    while (length-- > 0) {
+        *bytes++ = 0;
+    }
+}
+
+struct SensitiveWifiConfig {
+    wifi_config_t value = {};
+
+    ~SensitiveWifiConfig()
+    {
+        ClearSensitiveMemory(&value, sizeof(value));
+    }
+};
+
 std::string ReadNvsString(nvs_handle_t handle, const char *key)
 {
     size_t length = 0;
@@ -187,6 +205,99 @@ esp_err_t WifiManager::Initialize()
     return ESP_OK;
 }
 
+esp_err_t WifiManager::InitializeExistingStack()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (initialized_) {
+            return ESP_OK;
+        }
+    }
+
+    disconnect_event_ = xEventGroupCreate();
+    if (disconnect_event_ == nullptr) {
+        SetFailure("Could not allocate Wi-Fi event state");
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_netif_t *sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (sta_netif == nullptr) {
+        SetFailure("Matter Wi-Fi interface is unavailable");
+        return ESP_ERR_INVALID_STATE;
+    }
+    ESP_RETURN_ON_ERROR(esp_netif_set_hostname(sta_netif,
+                                               CONFIG_APP_WIFI_HOSTNAME),
+                        kTag, "Wi-Fi hostname configuration failed");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
+                                                   &EventHandler, this),
+                        kTag, "Wi-Fi event registration failed");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+                                                   &EventHandler, this),
+                        kTag, "IP event registration failed");
+
+    SensitiveWifiConfig current;
+    ESP_RETURN_ON_ERROR(esp_wifi_get_config(WIFI_IF_STA, &current.value), kTag,
+                        "Reading Matter Wi-Fi configuration failed");
+    const char *ssid_bytes =
+        reinterpret_cast<const char *>(current.value.sta.ssid);
+    const std::string configured_ssid(
+        ssid_bytes, strnlen(ssid_bytes, sizeof(current.value.sta.ssid)));
+    esp_netif_ip_info_t ip_info = {};
+    const bool already_connected =
+        !configured_ssid.empty() &&
+        esp_netif_get_ip_info(sta_netif, &ip_info) == ESP_OK &&
+        ip_info.ip.addr != 0;
+    char current_ip[IP4ADDR_STRLEN_MAX] = {};
+    if (already_connected) {
+        std::snprintf(current_ip, sizeof(current_ip), IPSTR,
+                      IP2STR(&ip_info.ip));
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        initialized_ = true;
+        external_stack_owner_ = true;
+        ssid_ = configured_ssid;
+        state_ = already_connected
+                     ? WifiConnectionState::kConnected
+                     : (configured_ssid.empty()
+                            ? WifiConnectionState::kIdle
+                            : WifiConnectionState::kConnecting);
+        ip_address_ = already_connected ? current_ip : "";
+        message_ = already_connected
+                       ? "Connected to " + configured_ssid
+                       : (configured_ssid.empty()
+                              ? "Ready to configure"
+                              : "Matter Wi-Fi configured: " + configured_ssid);
+    }
+    ESP_LOGI(kTag, "Attached to Matter-owned Wi-Fi station; hostname: %s",
+             CONFIG_APP_WIFI_HOSTNAME);
+
+    if (!configured_ssid.empty()) {
+        return ESP_OK;
+    }
+
+    std::string ssid;
+    std::string password;
+    wifi_auth_mode_t auth_mode = WIFI_AUTH_OPEN;
+    if (LoadCredentials(ssid, password, auth_mode)) {
+        ESP_LOGI(kTag, "Connecting Matter transport with touchscreen credentials");
+        const esp_err_t err = ConnectInternal(ssid, password, auth_mode, false);
+        ClearSecret(password);
+        return err;
+    }
+    if (std::strlen(CONFIG_APP_WIFI_DEV_SSID) > 0) {
+        ESP_LOGI(kTag, "Connecting Matter transport with local developer credentials");
+        return ConnectInternal(CONFIG_APP_WIFI_DEV_SSID,
+                               CONFIG_APP_WIFI_DEV_PASSWORD,
+                               DefaultAuthMode(CONFIG_APP_WIFI_DEV_PASSWORD),
+                               false);
+    }
+
+    ESP_LOGI(kTag, "Matter Wi-Fi is unconfigured; touchscreen setup is available");
+    return ESP_OK;
+}
+
 esp_err_t WifiManager::Scan()
 {
     {
@@ -203,11 +314,16 @@ esp_err_t WifiManager::Scan()
 
     wifi_scan_config_t config = {};
     config.show_hidden = false;
+    config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    config.scan_time.active.min = 120;
+    config.scan_time.active.max = 500;
+    ESP_LOGI(kTag, "Starting active 2.4 GHz Wi-Fi scan");
     esp_err_t err = esp_wifi_scan_start(&config, false);
     if (err != ESP_OK) {
         std::lock_guard<std::mutex> lock(mutex_);
         scanning_ = false;
         message_ = "Could not start Wi-Fi scan";
+        ESP_LOGE(kTag, "Wi-Fi scan start failed: %s", esp_err_to_name(err));
     }
     return err;
 }
@@ -237,13 +353,13 @@ esp_err_t WifiManager::ConnectInternal(const std::string &ssid,
         return ESP_ERR_INVALID_ARG;
     }
 
-    wifi_config_t config = {};
-    std::memcpy(config.sta.ssid, ssid.data(), ssid.size());
-    std::memcpy(config.sta.password, password.data(), password.size());
-    config.sta.threshold.authmode = auth_mode;
-    config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
-    config.sta.pmf_cfg.capable = true;
-    config.sta.pmf_cfg.required =
+    SensitiveWifiConfig config;
+    std::memcpy(config.value.sta.ssid, ssid.data(), ssid.size());
+    std::memcpy(config.value.sta.password, password.data(), password.size());
+    config.value.sta.threshold.authmode = auth_mode;
+    config.value.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    config.value.sta.pmf_cfg.capable = true;
+    config.value.sta.pmf_cfg.required =
         auth_mode == WIFI_AUTH_WPA3_PSK || auth_mode == WIFI_AUTH_OWE;
 
     bool had_active_connection = false;
@@ -263,7 +379,7 @@ esp_err_t WifiManager::ConnectInternal(const std::string &ssid,
             return err;
         }
     }
-    err = esp_wifi_set_config(WIFI_IF_STA, &config);
+    err = esp_wifi_set_config(WIFI_IF_STA, &config.value);
     if (err != ESP_OK) {
         SetFailure("Could not configure Wi-Fi network");
         return err;
@@ -391,16 +507,42 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
 {
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_SCAN_DONE) {
         uint16_t count = 0;
-        esp_wifi_scan_get_ap_num(&count);
+        esp_err_t err = esp_wifi_scan_get_ap_num(&count);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "Reading Wi-Fi scan count failed: %s",
+                     esp_err_to_name(err));
+            std::lock_guard<std::mutex> lock(mutex_);
+            networks_.clear();
+            scanning_ = false;
+            ++scan_generation_;
+            message_ = "Could not read Wi-Fi scan results";
+            return;
+        }
+
+        const uint16_t scanned_count = count;
         std::vector<wifi_ap_record_t> records(count);
         if (count > 0) {
-            esp_wifi_scan_get_ap_records(&count, records.data());
+            err = esp_wifi_scan_get_ap_records(&count, records.data());
+            if (err != ESP_OK) {
+                ESP_LOGE(kTag, "Reading Wi-Fi scan records failed: %s",
+                         esp_err_to_name(err));
+                std::lock_guard<std::mutex> lock(mutex_);
+                networks_.clear();
+                scanning_ = false;
+                ++scan_generation_;
+                message_ = "Could not read Wi-Fi scan results";
+                return;
+            }
+            records.resize(count);
         }
 
         std::vector<WifiNetwork> networks;
         networks.reserve(count);
         for (const auto &record : records) {
-            std::string ssid(reinterpret_cast<const char *>(record.ssid));
+            const char *ssid_bytes =
+                reinterpret_cast<const char *>(record.ssid);
+            std::string ssid(
+                ssid_bytes, strnlen(ssid_bytes, sizeof(record.ssid)));
             if (ssid.empty() || !IsSupportedAuthMode(record.authmode)) {
                 continue;
             }
@@ -427,12 +569,22 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
         networks_ = std::move(networks);
         scanning_ = false;
         ++scan_generation_;
-        message_ = networks_.empty() ? "No networks found" : "Select a network";
+        if (!networks_.empty()) {
+            message_ = "Select a network";
+        } else if (scanned_count == 0) {
+            message_ = "No 2.4 GHz networks found";
+        } else {
+            message_ = "No WPA2/WPA3 networks found";
+        }
+        ESP_LOGI(kTag, "Wi-Fi scan complete: scanned=%u supported=%u",
+                 static_cast<unsigned>(scanned_count),
+                 static_cast<unsigned>(networks_.size()));
         return;
     }
 
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
         bool should_retry = false;
+        bool delegated_to_external_owner = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (intentional_disconnect_pending_) {
@@ -441,7 +593,15 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
                                    kIntentionalDisconnectComplete);
                 return;
             }
-            if ((state_ == WifiConnectionState::kConnecting ||
+            if (external_stack_owner_) {
+                state_ = ssid_.empty() ? WifiConnectionState::kIdle
+                                       : WifiConnectionState::kConnecting;
+                message_ = ssid_.empty()
+                               ? "Ready to configure"
+                               : "Connection lost; Matter is retrying...";
+                ip_address_.clear();
+                delegated_to_external_owner = true;
+            } else if ((state_ == WifiConnectionState::kConnecting ||
                  state_ == WifiConnectionState::kConnected) &&
                 retry_count_ < CONFIG_APP_WIFI_MAXIMUM_RETRY) {
                 ++retry_count_;
@@ -457,6 +617,9 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
                 ClearSecret(pending_password_);
             }
         }
+        if (delegated_to_external_owner) {
+            return;
+        }
         if (should_retry) {
             esp_wifi_connect();
         }
@@ -470,15 +633,35 @@ void WifiManager::HandleEvent(esp_event_base_t event_base, int32_t event_id,
                       IP2STR(&got_ip->ip_info.ip));
 
         bool persist = false;
+        bool external_stack_owner = false;
         std::string ssid;
         std::string password;
         wifi_auth_mode_t auth_mode = WIFI_AUTH_OPEN;
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            external_stack_owner = external_stack_owner_;
+        }
+        std::string observed_ssid;
+        if (external_stack_owner) {
+            SensitiveWifiConfig current;
+            if (esp_wifi_get_config(WIFI_IF_STA, &current.value) == ESP_OK) {
+                const char *ssid_bytes =
+                    reinterpret_cast<const char *>(current.value.sta.ssid);
+                observed_ssid.assign(
+                    ssid_bytes,
+                    strnlen(ssid_bytes, sizeof(current.value.sta.ssid)));
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
             if (state_ != WifiConnectionState::kConnecting &&
-                state_ != WifiConnectionState::kConnected) {
+                state_ != WifiConnectionState::kConnected &&
+                (!external_stack_owner || observed_ssid.empty())) {
                 ESP_LOGW(kTag, "Ignoring stale IP event after disconnect");
                 return;
+            }
+            if (!observed_ssid.empty()) {
+                ssid_ = observed_ssid;
             }
             state_ = WifiConnectionState::kConnected;
             retry_count_ = 0;
