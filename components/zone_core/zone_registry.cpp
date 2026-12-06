@@ -250,6 +250,7 @@ Status ZoneRegistry::SetZoneEnabled(ZoneId zone_id, bool enabled)
         --enabled_count_;
     }
     if (!enabled) {
+        record.configuration.favorite = false;
         record.requested = RequestedZoneState{};
     }
     ++configuration_version_;

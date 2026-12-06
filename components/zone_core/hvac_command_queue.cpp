@@ -285,6 +285,21 @@ void HvacCommandQueue::ExpireLocked(int64_t now_us)
         }
         for (std::size_t index = 0; index < kFieldCount; ++index) {
             const FieldMask field = FieldForIndex(index);
+            if ((bucket.dispatched_fields & field) != 0 &&
+                bucket.dispatched_deadlines[index] <= now_us) {
+                const uint64_t dispatched_sequence =
+                    bucket.dispatched_sequences[index];
+                PushResultLocked(CommandResult{
+                    bucket.zone_id, dispatched_sequence, field,
+                    CommandStatus::kTimedOut, 0});
+                bucket.dispatched_fields &= ~field;
+                bucket.dispatched_sequences[index] = 0;
+                bucket.dispatched_deadlines[index] = 0;
+                if ((bucket.fields & field) != 0 &&
+                    bucket.sequences[index] == dispatched_sequence) {
+                    ClearFieldLocked(&bucket, index);
+                }
+            }
             if ((bucket.fields & field) == 0 ||
                 bucket.deadlines[index] > now_us) {
                 continue;
@@ -292,17 +307,13 @@ void HvacCommandQueue::ExpireLocked(int64_t now_us)
             const uint64_t sequence = bucket.sequences[index];
             PushResultLocked(CommandResult{bucket.zone_id, sequence, field,
                                            CommandStatus::kTimedOut, 0});
-            if ((bucket.dispatched_fields & field) != 0 &&
-                bucket.dispatched_sequences[index] == sequence) {
-                bucket.dispatched_fields &= ~field;
-                bucket.dispatched_sequences[index] = 0;
-            }
             ClearFieldLocked(&bucket, index);
         }
-        RefreshRegistryRequestedLocked(&bucket);
         if (bucket.dispatched_fields == 0) {
             bucket.in_flight = false;
+            bucket.dispatched_command_sequence = 0;
         }
+        RefreshRegistryRequestedLocked(&bucket);
         if (bucket.fields == 0 && !bucket.in_flight) {
             bucket = PendingBucket{};
         }
@@ -374,11 +385,32 @@ bool HvacCommandQueue::DequeueNext(int64_t now_us, HvacCommand *command)
                 std::min(command->deadline_us, bucket.deadlines[field_index]);
             bucket.dispatched_sequences[field_index] =
                 bucket.sequences[field_index];
+            bucket.dispatched_deadlines[field_index] =
+                bucket.deadlines[field_index];
+        }
+        const Status validation =
+            ValidateLocked(*command, now_us, dispatch_snapshot, nullptr);
+        if (validation != Status::kOk) {
+            for (std::size_t field_index = 0; field_index < kFieldCount;
+                 ++field_index) {
+                const FieldMask field = FieldForIndex(field_index);
+                if ((bucket.fields & field) != 0) {
+                    PushResultLocked(CommandResult{
+                        bucket.zone_id, bucket.sequences[field_index], field,
+                        CommandStatus::kRejected,
+                        static_cast<int32_t>(validation)});
+                }
+            }
+            (void)registry_.ReplaceRequestedState(bucket.zone_id,
+                                                   RequestedZoneState{});
+            bucket = PendingBucket{};
+            continue;
         }
         bucket.dispatched_fields = bucket.fields;
         bucket.dispatched_values = command->values;
         bucket.dispatched_confirmed_version =
             dispatch_snapshot.confirmed.version;
+        bucket.dispatched_command_sequence = command->sequence;
         bucket.in_flight = true;
         next_dequeue_index_ = (index + 1) % buckets_.size();
         RefreshRegistryRequestedLocked(&bucket);
@@ -441,6 +473,7 @@ bool HvacCommandQueue::DispatchedMatchesConfirmedLocked(
 }
 
 Status HvacCommandQueue::CompleteDispatched(ZoneId zone_id,
+                                            uint64_t dispatch_sequence,
                                             CommandStatus status,
                                             int32_t error,
                                             int64_t now_us)
@@ -450,7 +483,7 @@ Status HvacCommandQueue::CompleteDispatched(ZoneId zone_id,
         status != CommandStatus::kTimedOut) {
         return Status::kInvalidArgument;
     }
-    if (now_us < 0) {
+    if (dispatch_sequence == 0 || now_us < 0) {
         return Status::kInvalidArgument;
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -459,6 +492,9 @@ Status HvacCommandQueue::CompleteDispatched(ZoneId zone_id,
         return Status::kNotFound;
     }
     PendingBucket &bucket = buckets_[bucket_index];
+    if (bucket.dispatched_command_sequence != dispatch_sequence) {
+        return Status::kConflict;
+    }
     if (status == CommandStatus::kConfirmed &&
         !DispatchedMatchesConfirmedLocked(bucket, now_us)) {
         return Status::kConflict;
@@ -477,9 +513,11 @@ Status HvacCommandQueue::CompleteDispatched(ZoneId zone_id,
             ClearFieldLocked(&bucket, index);
         }
         bucket.dispatched_sequences[index] = 0;
+        bucket.dispatched_deadlines[index] = 0;
     }
     bucket.dispatched_fields = 0;
     bucket.in_flight = false;
+    bucket.dispatched_command_sequence = 0;
     RefreshRegistryRequestedLocked(&bucket);
     if (bucket.fields == 0) {
         bucket = PendingBucket{};

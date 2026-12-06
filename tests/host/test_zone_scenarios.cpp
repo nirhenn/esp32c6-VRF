@@ -202,7 +202,8 @@ void VerifyConcurrentSnapshotsAndCommands()
         }
         if (registry.ApplyConfirmedState(zone_id, Confirmed(power), now_us + 2) !=
                 Status::kOk ||
-            queue.CompleteDispatched(zone_id, CommandStatus::kConfirmed, 0,
+            queue.CompleteDispatched(zone_id, dispatched.sequence,
+                                     CommandStatus::kConfirmed, 0,
                                      now_us + 2) != Status::kOk) {
             ok.store(false, std::memory_order_relaxed);
             break;
@@ -247,6 +248,7 @@ void VerifySustainedLoadFairness()
         assert(registry.ApplyConfirmedState(ids[expected], Confirmed(true),
                                             30 + expected) == Status::kOk);
         assert(queue.CompleteDispatched(ids[expected],
+                                        dispatched.sequence,
                                         CommandStatus::kConfirmed, 0,
                                         30 + expected) == Status::kOk);
     }
@@ -257,7 +259,8 @@ void VerifySustainedLoadFairness()
     assert(!final_hot_zone.values.power);
     assert(registry.ApplyConfirmedState(ids[0], Confirmed(false), 41) ==
            Status::kOk);
-    assert(queue.CompleteDispatched(ids[0], CommandStatus::kConfirmed, 0, 41) ==
+    assert(queue.CompleteDispatched(ids[0], final_hot_zone.sequence,
+                                    CommandStatus::kConfirmed, 0, 41) ==
            Status::kOk);
     assert(queue.PendingZoneCount() == 0);
 }

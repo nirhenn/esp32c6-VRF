@@ -16,8 +16,9 @@ public:
 
     Status Submit(HvacCommand *command, int64_t now_us);
     bool DequeueNext(int64_t now_us, HvacCommand *command);
-    Status CompleteDispatched(ZoneId zone_id, CommandStatus status,
-                              int32_t error, int64_t now_us);
+    Status CompleteDispatched(ZoneId zone_id, uint64_t dispatch_sequence,
+                              CommandStatus status, int32_t error,
+                              int64_t now_us);
     void Expire(int64_t now_us);
 
     std::size_t PendingZoneCount() const;
@@ -39,7 +40,9 @@ private:
         FieldMask dispatched_fields = 0;
         HvacValues dispatched_values{};
         uint32_t dispatched_confirmed_version = 0;
+        uint64_t dispatched_command_sequence = 0;
         std::array<uint64_t, kFieldCount> dispatched_sequences{};
+        std::array<int64_t, kFieldCount> dispatched_deadlines{};
     };
 
     static int FieldIndex(FieldMask field);

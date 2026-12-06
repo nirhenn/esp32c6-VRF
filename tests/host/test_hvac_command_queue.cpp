@@ -88,7 +88,8 @@ int main()
     assert(queue.DequeueNext(13, &dispatched));
     assert(dispatched.zone_id == ids[0]);
     assert(!dispatched.values.power);
-    assert(queue.CompleteDispatched(ids[0], CommandStatus::kConfirmed, 0, 13) ==
+    assert(queue.CompleteDispatched(ids[0], dispatched.sequence,
+                                    CommandStatus::kConfirmed, 0, 13) ==
            Status::kConflict);
 
     HvacCommand newer_inflight = Power(ids[0], true, 1300);
@@ -97,7 +98,8 @@ int main()
     zone_zero_confirmed.values.power = false;
     assert(registry.ApplyConfirmedState(ids[0], zone_zero_confirmed, 15) ==
            Status::kOk);
-    assert(queue.CompleteDispatched(ids[0], CommandStatus::kConfirmed, 0, 15) ==
+    assert(queue.CompleteDispatched(ids[0], dispatched.sequence,
+                                    CommandStatus::kConfirmed, 0, 15) ==
            Status::kOk);
     assert(queue.DequeueNext(15, &dispatched));
     assert(dispatched.zone_id == ids[1]);
@@ -105,7 +107,8 @@ int main()
     zone_one_confirmed.values.power = true;
     assert(registry.ApplyConfirmedState(ids[1], zone_one_confirmed, 16) ==
            Status::kOk);
-    assert(queue.CompleteDispatched(ids[1], CommandStatus::kConfirmed, 0, 16) ==
+    assert(queue.CompleteDispatched(ids[1], dispatched.sequence,
+                                    CommandStatus::kConfirmed, 0, 16) ==
            Status::kOk);
     assert(queue.DequeueNext(16, &dispatched));
     assert(dispatched.zone_id == ids[0]);
@@ -114,7 +117,8 @@ int main()
     zone_zero_confirmed.values.power = true;
     assert(registry.ApplyConfirmedState(ids[0], zone_zero_confirmed, 17) ==
            Status::kOk);
-    assert(queue.CompleteDispatched(ids[0], CommandStatus::kConfirmed, 0, 17) ==
+    assert(queue.CompleteDispatched(ids[0], dispatched.sequence,
+                                    CommandStatus::kConfirmed, 0, 17) ==
            Status::kOk);
     assert(queue.PendingZoneCount() == 0);
 
@@ -146,7 +150,8 @@ int main()
     assert(dispatched.zone_id == ids[2]);
     queue.Expire(50);
     assert(queue.PendingZoneCount() == 0);
-    assert(queue.CompleteDispatched(ids[2], CommandStatus::kTimedOut, 0, 50) ==
+    assert(queue.CompleteDispatched(ids[2], inflight_expires.sequence,
+                                    CommandStatus::kTimedOut, 0, 50) ==
            Status::kNotFound);
 
     HvacCommand disabled_before_dispatch = Power(ids[2], true, 1000);
@@ -159,6 +164,47 @@ int main()
     assert(results[count - 1].sequence == disabled_before_dispatch.sequence);
     assert(results[count - 1].status == CommandStatus::kRejected);
     assert(results[count - 1].error == static_cast<int32_t>(Status::kDisabled));
+
+    // A replacement must not overwrite the timeout identity of an older
+    // in-flight field, and a late completion must not complete newer work.
+    assert(registry.SetZoneEnabled(ids[2], true) == Status::kOk);
+    HvacCommand old_dispatch = Power(ids[2], true, 80);
+    assert(queue.Submit(&old_dispatch, 70) == Status::kOk);
+    assert(queue.DequeueNext(71, &dispatched));
+    const uint64_t old_dispatch_token = dispatched.sequence;
+    HvacCommand queued_replacement = Power(ids[2], false, 100);
+    assert(queue.Submit(&queued_replacement, 72) == Status::kOk);
+    queue.Expire(80);
+    assert(registry.Snapshot(ids[2], 80, &snapshot) == Status::kOk);
+    assert(snapshot.requested.sequence == queued_replacement.sequence);
+    assert(snapshot.requested.status == CommandStatus::kPending);
+    assert(queue.DequeueNext(81, &dispatched));
+    assert(dispatched.sequence == queued_replacement.sequence);
+    assert(queue.CompleteDispatched(ids[2], old_dispatch_token,
+                                    CommandStatus::kFailed, -1, 82) ==
+           Status::kConflict);
+    assert(queue.CompleteDispatched(ids[2], dispatched.sequence,
+                                    CommandStatus::kFailed, -1, 82) ==
+           Status::kOk);
+
+    // Expiring one half of a valid pending deadband must not dispatch the
+    // remaining half when it conflicts with confirmed state.
+    HvacCommand cooling{};
+    cooling.zone_id = ids[0];
+    cooling.origin = CommandOrigin::kUi;
+    cooling.fields = kFieldCoolingSetpoint;
+    cooling.deadline_us = 200;
+    cooling.values.cooling_setpoint_centi_c = 2800;
+    assert(queue.Submit(&cooling, 90) == Status::kOk);
+    HvacCommand heating{};
+    heating.zone_id = ids[0];
+    heating.origin = CommandOrigin::kUi;
+    heating.fields = kFieldHeatingSetpoint;
+    heating.deadline_us = 300;
+    heating.values.heating_setpoint_centi_c = 2500;
+    assert(queue.Submit(&heating, 91) == Status::kOk);
+    assert(!queue.DequeueNext(200, &dispatched));
+    assert(queue.PendingZoneCount() == 0);
 
     for (std::size_t index = 0; index < kCommandResultCapacity + 5; ++index) {
         HvacCommand rejected = Power(999999, true, 3000 + index);

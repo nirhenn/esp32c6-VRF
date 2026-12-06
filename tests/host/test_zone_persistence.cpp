@@ -218,6 +218,24 @@ int main()
     assert(persistence.Load(&restored) == Status::kOk);
     AssertRestoredSixZones(&restored, ids);
 
+    // Disabling the favorite clears the favorite invariant before encoding.
+    MemoryBlobStore favorite_store;
+    ZonePersistence favorite_persistence(favorite_store);
+    ZoneId favorite_next_id = 150;
+    ZoneRegistry favorite_source(NextId, &favorite_next_id);
+    const auto favorite_ids = SeedSixZones(&favorite_source);
+    assert(favorite_source.SetZoneEnabled(favorite_ids[2], false) ==
+           Status::kOk);
+    assert(favorite_persistence.Save(favorite_source) == Status::kOk);
+    ZoneRegistry favorite_disabled;
+    assert(favorite_persistence.Load(&favorite_disabled) == Status::kOk);
+    ZoneSnapshot favorite_snapshot{};
+    assert(favorite_disabled.Snapshot(favorite_ids[2], 0,
+                                      &favorite_snapshot) ==
+           Status::kOk);
+    assert(!favorite_snapshot.configuration.enabled);
+    assert(!favorite_snapshot.configuration.favorite);
+
     // A corrupt newest slot falls back to the previous valid generation.
     assert(source.ConfigureZone(ids[0], "Updated AC", "Updated Room",
                                 AllCapabilities()) == Status::kOk);
