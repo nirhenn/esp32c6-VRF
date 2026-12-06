@@ -10,6 +10,7 @@ COMMAND_QUEUE_BINARY="$BUILD_DIR/test_hvac_command_queue"
 PERSISTENCE_BINARY="$BUILD_DIR/test_zone_persistence"
 SCENARIOS_BINARY="$BUILD_DIR/test_zone_scenarios"
 CCM_STATUS_PARSER_BINARY="$BUILD_DIR/test_ccm15_status_parser"
+CCM_INVENTORY_BINARY="$BUILD_DIR/test_ccm15_inventory"
 
 mkdir -p "$BUILD_DIR"
 
@@ -75,5 +76,13 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$CCM_STATUS_PARSER_BINARY"
 
 "$CCM_STATUS_PARSER_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_inventory.cpp" \
+    "$PROJECT_ROOT/components/ccm15/inventory_reconciler.cpp" \
+    -o "$CCM_INVENTORY_BINARY"
+
+"$CCM_INVENTORY_BINARY"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"
