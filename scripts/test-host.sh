@@ -7,6 +7,7 @@ TEST_BINARY="$BUILD_DIR/test_simulated_zones"
 ZONE_TYPES_BINARY="$BUILD_DIR/test_zone_types"
 ZONE_REGISTRY_BINARY="$BUILD_DIR/test_zone_registry"
 COMMAND_QUEUE_BINARY="$BUILD_DIR/test_hvac_command_queue"
+PERSISTENCE_BINARY="$BUILD_DIR/test_zone_persistence"
 
 mkdir -p "$BUILD_DIR"
 
@@ -44,5 +45,15 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$COMMAND_QUEUE_BINARY"
 
 "$COMMAND_QUEUE_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_persistence.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_persistence.cpp" \
+    -o "$PERSISTENCE_BINARY"
+
+"$PERSISTENCE_BINARY"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"

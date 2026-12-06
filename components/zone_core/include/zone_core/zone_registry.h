@@ -50,6 +50,13 @@ public:
                                    int64_t now_us) const;
     std::size_t SnapshotEnabled(ZoneSnapshot *snapshots, std::size_t capacity,
                                 int64_t now_us) const;
+    Status ExportConfiguration(ControllerBinding *binding,
+                               ZoneConfiguration *configurations,
+                               std::size_t capacity,
+                               std::size_t *count) const;
+    Status RestoreConfiguration(const ControllerBinding &binding,
+                                const ZoneConfiguration *configurations,
+                                std::size_t count);
 
     std::size_t DiscoveredCount() const;
     std::size_t EnabledCount() const;

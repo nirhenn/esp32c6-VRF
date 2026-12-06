@@ -545,6 +545,91 @@ std::size_t ZoneRegistry::SnapshotEnabled(ZoneSnapshot *snapshots,
     return written;
 }
 
+Status ZoneRegistry::ExportConfiguration(
+    ControllerBinding *binding, ZoneConfiguration *configurations,
+    std::size_t capacity, std::size_t *count) const
+{
+    if (binding == nullptr || configurations == nullptr || count == nullptr ||
+        capacity < kMaxDiscoveredZones) {
+        return Status::kInvalidArgument;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!has_controller_) {
+        return Status::kNotFound;
+    }
+    *binding = controller_;
+    std::size_t written = 0;
+    for (const ZoneRecord &record : zones_) {
+        if (record.used && written < capacity) {
+            configurations[written++] = record.configuration;
+        }
+    }
+    *count = written;
+    return Status::kOk;
+}
+
+Status ZoneRegistry::RestoreConfiguration(
+    const ControllerBinding &binding,
+    const ZoneConfiguration *configurations, std::size_t count)
+{
+    if (binding.identity == 0 || binding.port == 0 ||
+        !IsTerminated(binding.address.data(), binding.address.size()) ||
+        count > kMaxDiscoveredZones ||
+        (count != 0 && configurations == nullptr)) {
+        return Status::kInvalidArgument;
+    }
+
+    std::size_t enabled_count = 0;
+    std::size_t favorite_count = 0;
+    for (std::size_t index = 0; index < count; ++index) {
+        const ZoneConfiguration &configuration = configurations[index];
+        if (configuration.id == kInvalidZoneId ||
+            configuration.ccm_index >= kMaxDiscoveredZones ||
+            !IsValidCapabilities(configuration.capabilities) ||
+            !IsTerminated(configuration.name.data(), configuration.name.size()) ||
+            !IsTerminated(configuration.room.data(), configuration.room.size()) ||
+            (configuration.favorite && !configuration.enabled)) {
+            return Status::kCorrupt;
+        }
+        enabled_count += configuration.enabled ? 1 : 0;
+        favorite_count += configuration.favorite ? 1 : 0;
+        if (enabled_count > kMaxEnabledZones || favorite_count > 1) {
+            return Status::kCorrupt;
+        }
+        for (std::size_t other_index = 0; other_index < index; ++other_index) {
+            const ZoneConfiguration &other = configurations[other_index];
+            if (configuration.id == other.id ||
+                configuration.ccm_index == other.ccm_index ||
+                (configuration.assignments.zigbee_endpoint != 0 &&
+                 configuration.assignments.zigbee_endpoint ==
+                     other.assignments.zigbee_endpoint) ||
+                (configuration.assignments.matter_endpoint != 0 &&
+                 configuration.assignments.matter_endpoint ==
+                     other.assignments.matter_endpoint) ||
+                (configuration.assignments.hap_accessory_id != 0 &&
+                 configuration.assignments.hap_accessory_id ==
+                     other.assignments.hap_accessory_id)) {
+                return Status::kCorrupt;
+            }
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    zones_ = {};
+    for (std::size_t index = 0; index < count; ++index) {
+        const ZoneConfiguration &configuration = configurations[index];
+        ZoneRecord &record = zones_[configuration.ccm_index];
+        record.used = true;
+        record.configuration = configuration;
+    }
+    controller_ = binding;
+    has_controller_ = true;
+    discovered_count_ = count;
+    enabled_count_ = enabled_count;
+    ++configuration_version_;
+    return Status::kOk;
+}
+
 std::size_t ZoneRegistry::DiscoveredCount() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
