@@ -55,14 +55,17 @@ and cross toolchains are intentionally not downloaded into a generic CI job.
 
 Phase 2 is developed on `phase/2-protocol-probes` and tracked by GitHub issue
 `#1`, with focused issues `#2` (Zigbee), `#3` (Matter), and `#4` (HomeKit HAP).
-PR `#5` remains open until direct native-Matter commissioning, six-zone
-independence, reporting, reboot persistence, scoped reset, recommissioning,
-and soak validation pass on the exact hardware. The observed Zigbee join on
-channel 15 closes only radio/network admission. Tuya module interoperability
-remains a separate product issue, and native HAP is optional backlog. Hardware
-results are recorded as evidence, never inferred from successful builds.
+PR `#5` passed direct native-Matter commissioning, six-zone independence,
+reporting, reboot persistence, scoped reset, recommissioning, and soak
+validation on exact hardware. It was squash-merged as `01b1efb` under the
+repository owner's documented single-engineer approval exception. Zigbee
+radio/network admission passed on channel 15. Tuya module interoperability
+remains product-compatibility issue `#7`, and native HAP remains optional
+backlog issue `#4`.
 
-After the Matter gate passes, repeat code/security review, obtain non-author
-approval, and merge PR `#5`. Then create the Phase 3 umbrella issue and branch
-`phase/3-zone-state-core` from the updated `main`; do not branch Phase 3 from
-the unmerged Phase 2 work.
+## Phase 3 branch
+
+Phase 3 is developed on `phase/3-zone-state-core` from merged `main`. Umbrella
+issue `#8` governs focused issues `#9`–`#12`. The detailed fixed-capacity,
+persistence, simulation, verification, and commit contract is recorded in
+[the Phase 3 plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).

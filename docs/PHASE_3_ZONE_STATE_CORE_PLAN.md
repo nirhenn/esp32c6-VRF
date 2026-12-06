@@ -1,6 +1,10 @@
 # Phase 3 — bounded multi-zone state core plan
 
-Status: **planned; implementation starts only after Phase 2 PR #5 merges**
+Status: **in progress** on `phase/3-zone-state-core`
+
+Tracking: umbrella issue `#8`; command scheduler `#9`; deterministic
+simulation/resource verification `#10`; zone registry/snapshots `#11`; and
+encrypted persistence `#12`.
 
 ## 1. Objective and boundaries
 

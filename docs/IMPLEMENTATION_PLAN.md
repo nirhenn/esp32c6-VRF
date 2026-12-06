@@ -85,7 +85,10 @@ Recorded evidence:
 
 ## Phase 2 — independent protocol probes
 
-Status: **acceptance passed on exact hardware; awaiting PR review and merge**
+Status: **complete** — PR `#5` was squash-merged as
+`01b1efbdd3675ba193fd10d2df19b1dc6bb9b212` after exact-hardware acceptance,
+final review, passing CI, and the repository owner's documented
+single-engineer approval exception.
 
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
@@ -206,6 +209,9 @@ Current implementation evidence:
 ## Phase 3 — bounded multi-zone state core
 
 Detailed execution contract: [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).
+
+Status: **in progress** on `phase/3-zone-state-core`, tracked by umbrella issue
+`#8` and focused issues `#9`–`#12`.
 
 1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
 2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
