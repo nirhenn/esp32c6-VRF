@@ -85,7 +85,7 @@ Recorded evidence:
 
 ## Phase 2 — independent protocol probes
 
-Status: **in progress on `phase/2-protocol-probes`**
+Status: **acceptance passed on exact hardware; awaiting PR review and merge**
 
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
@@ -112,15 +112,17 @@ Current implementation evidence:
   bytes and leaves `0x35ca30` bytes (67%) free in each 5 MiB OTA slot.
 - The dual-stack Zigbee plus Matter profile builds an aggregator plus six
   persistent dynamic bridged thermostat endpoints. Its application is
-  `0x251b60` bytes and leaves `0x2ae4a0` bytes (54%) free. Wi-Fi is mandatory
+  `0x252d20` bytes and leaves `0x2ad2e0` bytes (54%) free. Wi-Fi is mandatory
   for both Matter and CCM. Matter/CHIP exclusively owns the driver, station
   interface, and retry lifecycle; the CCM/touchscreen manager attaches to that
   station and never creates a second interface. It deliberately uses
   development example DAC and commissioning data, so it is not a production
   image. It now exposes a
   commissioning/fabric/endpoint snapshot and a Matter-only status/reset panel;
-  reset requires a three-second hold and preserves bridge IDs and Zigbee state
-  by excluding the bridge and Zigbee reset APIs.
+  reset requires a three-second hold and clears both Matter's endpoint
+  allocator and bridge metadata before the Matter fabric/Wi-Fi reset. Zigbee
+  and application NVS remain outside that scope. Startup can repair split
+  metadata left by older firmware only when no Matter fabric exists.
 - The first exact-hardware Matter start exposed ESP-Matter v1.5's assumption
   that encrypted NVS always uses a legacy `nvs_keys` partition. The project
   uses HMAC-backed NVS instead. Pinned, reproducible ESP-Matter and CHIP
@@ -144,8 +146,7 @@ Current implementation evidence:
   Exact-hardware testing reached both protocol-ready markers, restored Zigbee
   state, completed two 60-second report cycles, and remained stable for 122
   seconds with a 21,484-byte minimum free heap and healthy watchdog. The
-  reboot-loop gate is closed; native Apple commissioning, persistence/reset,
-  and the longer soak remain open Phase 2 gates.
+  reboot-loop gate is closed.
 - Development image `d250448` securely imports the developer SSID/password from
   the ignored root `sdkconfig` into each ignored profile configuration. Release
   builds reject embedded credentials, and removing developer mode clears a
@@ -155,8 +156,8 @@ Current implementation evidence:
   and IPv6, advertised hostname `esp32c6`, started six Matter endpoints, and
   completed the first 60-second Matter report cycle without a reset. Minimum
   observed free heap was 11,556 bytes and the watchdog remained healthy. The
-  current Zigbee storage reports factory-new, so channel-15 re-admission still
-  requires the M6 permit-join window before report routing can be revalidated.
+  current Zigbee storage reported factory-new before the final admission and
+  reset tests.
 - The dual-stack Zigbee plus HAP profile builds a bridge plus six stable-AID
   thermostat accessories. Its application is `0x1a3d00` bytes and leaves
   `0x35c300` bytes (67%) free. Runtime startup fails closed unless a valid,
@@ -171,8 +172,18 @@ Current implementation evidence:
 - The exact board joined the Zemismart M6 on channel 15, passing the Zigbee
   radio/network-admission check. Tuya did not create a subdevice, as expected
   without an authorized Tuya module; that product-compatibility issue does not
-  block Phase 3. Native Matter Apple commissioning and its complete exit suite
-  are still pending, so the Phase 2 gate is not complete. Native HAP is optional.
+  block Phase 3. Native HAP is optional.
+- On 2026-12-06, the exact board passed the complete native Matter exit suite
+  directly with Apple Home. Apple exposed six independently controlled
+  thermostats; writes remained zone-local; simulated reports reached all six;
+  fabric, names, and endpoint identities survived reboot; the confirmed scoped
+  reset removed the Matter fabric and Matter-managed Wi-Fi while preserving
+  Zigbee channel-15 membership and unrelated settings; recommissioning passed;
+  and the minimum 15-minute post-commission soak completed without reboot,
+  watchdog, or allocation failure. The tested application was 2,436,384 bytes
+  with SHA-256
+  `e605af789dfcddc47e1c3116f9f4de27fb1f6c7a92b678f284d69b01c15b3e92`.
+  Commissioning payloads and unsanitized logs remain local and uncommitted.
 - Apple Home currently discovers two nearby temperature accessories while the
   Zemismart M6 is connected. They remain visible when the ESP32-C6 is powered
   off and cannot be paired individually, so they are not evidence for this

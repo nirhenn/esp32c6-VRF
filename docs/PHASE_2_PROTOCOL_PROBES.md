@@ -105,20 +105,28 @@ tree also emits a known duplicate `SEC_CERT_DAC_PROVIDER` Kconfig warning; the
 selected build still resolves to the example provider.
 
 **Reset Matter** requires a consequence dialog followed by a continuous
-three-second hold. It invokes only `esp_matter::factory_reset()`, clearing
-Matter fabrics and Matter-managed Wi-Fi before reboot. It deliberately does
-not invoke the bridge factory reset, so stored dynamic endpoint IDs remain;
-Zigbee network state, CCM/application settings, and unrelated NVS are outside
-the reset scope. This separation must still be verified on the exact hardware.
+three-second hold. It clears the Matter bridge endpoint table and then invokes
+`esp_matter::factory_reset()`, clearing Matter fabrics and Matter-managed Wi-Fi
+before reboot. The endpoint allocator and bridge table must be
+reset together; retaining only the bridge table leaves endpoint restoration in
+an inconsistent state. The fixed topology recreates the aggregator and six
+zones deterministically as endpoints 1 through 7. Zigbee network state,
+CCM/application settings, and unrelated NVS are outside the reset scope. A
+one-time startup repair, permitted only before commissioning, clears stale
+allocator and bridge metadata left by older firmware. This separation must
+remain covered by exact-hardware reset regression testing.
 
-Commissioning QR/manual data is development-only. Obtain it from the local
-serial session, do not paste it into issues or PR evidence, and never commit an
-unsanitized serial capture.
+Commissioning QR/manual data is development-only. In a non-release build,
+obtain it from the local serial session after `PHASE2_MATTER_READY`; the
+firmware prints it only while the node has no Matter fabric. Release builds do
+not log onboarding credentials. Do not paste them into issues or PR evidence,
+and never commit an unsanitized serial capture.
 
-Successful compilation is not interoperability evidence. Issue `#3` remains
-open until this exact board is commissioned through an iPhone and Apple TV,
-all six zones appear separately, writes and reports are exercised, endpoint
-identity survives reboot, and factory-reset scope is verified.
+Successful compilation is not interoperability evidence. Issue `#3` reached
+its hardware acceptance gate only after this exact board was commissioned
+through an iPhone and Apple Home hub, all six zones appeared separately,
+writes and reports were exercised, endpoint identity survived reboot, and the
+factory-reset scope was verified.
 
 ## HomeKit HAP probe
 
@@ -207,23 +215,31 @@ reboot regression.
 
 ## Native Matter exit validation
 
-PR `#5` remains open until all required native-Matter checks pass:
+The required native-Matter checks passed on the exact board on 2026-12-06:
 
-1. verify rollback and read-only eFuse state, then flash without erasing NVS;
-2. observe `PHASE2_MATTER_READY`, six distinct endpoint IDs, a stable runtime,
+1. rollback and read-only eFuse state were verified before flashing without an
+   NVS erase;
+2. `PHASE2_MATTER_READY`, six distinct endpoint IDs, a stable runtime,
    and Zigbee rejoin on channel 15;
-3. commission directly in Apple Home using only the private local payload;
-4. prove six independently writable thermostats and at least two 60-second
+3. direct Apple Home commissioning using only the private local payload;
+4. six independently writable thermostats and at least two 60-second
    simulated-temperature report cycles;
-5. power-cycle and prove fabric, names, and endpoint IDs persist;
-6. run the scoped touchscreen reset and prove Matter fabric/Wi-Fi removal while
-   Zigbee and unrelated settings remain;
-7. recommission and complete a minimum 15-minute post-commission soak; and
-8. publish only sanitized heap, stack, reset-reason, watchdog, endpoint, and
-   command/report evidence.
+5. fabric, names, and endpoint IDs persisted through power-cycle;
+6. the scoped touchscreen reset removed Matter fabric/Wi-Fi state while
+   Zigbee and unrelated settings remained;
+7. recommissioning and the minimum 15-minute post-commission soak; and
+8. only sanitized heap, stack, reset-reason, watchdog, endpoint, and
+   command/report evidence is published.
 
-Fewer than six Apple thermostats, repeated commissioning failure, endpoint-ID
-drift, a boot loop, or loss of Zigbee state on Matter reset keeps PR `#5` open.
+Apple Home exposed all six thermostats and zone-local writes did not cross
+between accessories. The scoped reset preserved the channel-15 Zigbee network
+and unrelated settings. No commissioning payload, Wi-Fi credential, board
+identifier, or unsanitized serial capture is committed. The validated image is
+2,436,384 bytes with SHA-256
+`e605af789dfcddc47e1c3116f9f4de27fb1f6c7a92b678f284d69b01c15b3e92`.
+PR `#5` remains open only for final code/security review and non-author
+approval; native HAP and Tuya-module interoperability remain separate backlog
+and product-compatibility work.
 
 The 2026-12-04 review also verified that both ecosystem profiles compile and
 start the native Zigbee stack. Wi-Fi is mandatory for Matter and CCM: Matter/
@@ -240,7 +256,8 @@ the Matter profile, the station associated automatically on 2.4 GHz, obtained
 IPv4 and IPv6, and used hostname `esp32c6`. Matter/CHIP remained the only Wi-Fi
 stack owner. The image completed a six-endpoint 60-second Matter report cycle
 with a healthy watchdog and no reset. Zigbee was factory-new in this run; the
-M6 permit-join window and subsequent report-route validation remain pending.
+M6 permit-join window and subsequent report-route validation were subsequently
+completed as part of the Phase 2 exit suite.
 
 ## Evidence rule
 
