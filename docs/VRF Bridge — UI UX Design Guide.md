@@ -1,4 +1,10 @@
-# VRF Bridge — UI/UX Design Guide
+# VRF Bridge — UI/UX Design Guide (source input)
+
+Status: **superseded, non-authoritative source input**. The repository-native
+[UI/UX design guide](UI_UX_DESIGN_GUIDE.md) incorporates this material, links
+the checked-in wireframes, and records unresolved deltas against the canonical
+[UI/UX specification](UI_UX_DESIGN.md). Do not implement directly from this
+duplicate document.
 
 Dec 6, 2026 · @Nir Henn
 

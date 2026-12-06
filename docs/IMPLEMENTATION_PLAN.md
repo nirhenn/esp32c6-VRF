@@ -243,16 +243,27 @@ Status: **active** on `phase/4-ccm-mock-integration`, tracked by umbrella issue
 `#14` and focused issues `#15`–`#18`.
 
 1. Implement explicit, rate-limited local-subnet discovery plus manual fallback.
-2. Implement bounded `/status.xml` parsing for `p00` through `p63`.
+2. Implement bounded `/status.xml` parsing and read-only auto-detection for
+   both the legacy `p00`–`p63` dialect and the pinned Midea CCM15 `a0`–`a63`
+   dialect. Reject ambiguous or changed dialects.
 3. Require two consistent reads before adding a new unit.
 4. Implement the single serialized CCM worker and separate read/write mappings.
 5. Exercise malformed XML, oversize/truncated data, delay, disconnect, bad
    enums, missing units, ambiguous completion, and reconnect behavior.
+6. Provide a deterministic Python CCM simulator for both dialects, including
+   sparse slots, complete-state writes, delayed readback, authentication
+   failure, malformed responses, disconnects, and controller restart.
 
 Gate: repeatable mock read/control/confirm cycles have no overlap, leak, unsafe
 parsing, wrong-zone routing, or unbounded allocation.
 
 ## Phase 5 — production UI and setup
+
+Design inputs are the authoritative [UI/UX design](UI_UX_DESIGN.md) and the
+proposed [UI/UX implementation guide](UI_UX_DESIGN_GUIDE.md), including its
+versioned wireframes and LVGL mapping. Section 14 of the guide is a required
+design gate: unresolved proposals do not override the DDD or the eight-zone
+product limit.
 
 1. Implement the profile-aware onboarding flows and Setup Hub.
 2. Implement controller discovery, zone review, names, rooms, eight-zone
@@ -261,8 +272,9 @@ parsing, wrong-zone routing, or unbounded allocation.
    states, pairing screens, diagnostics, and AMOLED glance mode.
 4. Connect UI actions only through typed queues and update only changed widgets.
 
-Gate: every acceptance task in `UI_UX_DESIGN.md` passes with simulated faults,
-without blocking LVGL or exhausting heap.
+Gate: every acceptance task in `UI_UX_DESIGN.md` and the accepted items in the
+guide's review checklist pass with simulated faults, without blocking LVGL or
+exhausting heap. Wireframes are regenerated after every accepted design delta.
 
 ## Phase 6 — Zigbee and native ecosystem integration
 
