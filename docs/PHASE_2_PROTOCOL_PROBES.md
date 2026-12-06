@@ -156,12 +156,13 @@ Apple's current program and product requirements.
 
 ## Build evidence
 
-Recorded with ESP-IDF v5.5.6 on 2026-12-05:
+Recorded with ESP-IDF v5.5.6; the Matter profile was rebuilt after the final
+reset and release-log review on 2026-12-06:
 
 | Profile | Application | Free in 5 MiB slot |
 | --- | ---: | ---: |
 | `zigbee-probe` | `0x1a35d0` | `0x35ca30` (67%) |
-| `zigbee-matter` | `0x24da40` | `0x2b25c0` (54%) |
+| `zigbee-matter` | `0x252d20` | `0x2ad2e0` (54%) |
 | `zigbee-hap` | `0x1a3d00` | `0x35c300` (67%) |
 
 Each SDK profile has its own committed dependency lock. Local SDKs, generated
