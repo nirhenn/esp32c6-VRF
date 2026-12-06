@@ -31,12 +31,13 @@ private:
 CcmWorker::CcmWorker(zone_core::ZoneRegistry &registry,
                      zone_core::HvacCommandQueue &commands,
                      Transport transport, DecodeRecordFn decoder,
-                     void *decoder_context)
+                     void *decoder_context, CcmDialect dialect)
     : registry_(registry),
       commands_(commands),
       transport_(transport),
       decoder_(decoder),
-      decoder_context_(decoder_context)
+      decoder_context_(decoder_context),
+      dialect_(dialect)
 {
 }
 
@@ -73,13 +74,16 @@ WorkerResult CcmWorker::ReadAndApply(zone_core::ZoneId zone_id,
     }
 
     StatusDocument document{};
-    if (ParseStatusXml(response_.data(), response_size, &document) !=
+    if (ParseStatusForDialect(dialect_, response_.data(), response_size,
+                              &document) !=
         StatusParseError::kOk) {
         (void)registry_.RecordError(zone_id, kWorkerStateError);
         return WorkerResult::kParseError;
     }
     const uint8_t slot = snapshot.configuration.ccm_index;
-    if (slot >= document.slot_count) {
+    const uint64_t slot_mask = uint64_t{1} << slot;
+    if ((document.reported_mask & slot_mask) == 0 ||
+        (document.occupied_mask & slot_mask) == 0) {
         (void)registry_.RecordError(zone_id, kWorkerStateError);
         return WorkerResult::kStateError;
     }
@@ -142,7 +146,7 @@ WorkerResult CcmWorker::Step(int64_t now_us)
 {
     if (now_us < 0 || transport_.read_status == nullptr ||
         transport_.write_control == nullptr || transport_.now_us == nullptr ||
-        decoder_ == nullptr) {
+        decoder_ == nullptr || dialect_ == CcmDialect::kUnknown) {
         return WorkerResult::kStateError;
     }
     if (stepping_.test_and_set(std::memory_order_acquire)) {

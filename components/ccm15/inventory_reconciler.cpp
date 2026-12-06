@@ -10,6 +10,16 @@ bool RecordsEqual(const StatusRecord &left, const StatusRecord &right)
     return left.bytes == right.bytes;
 }
 
+std::size_t CountBits(uint64_t value)
+{
+    std::size_t count = 0;
+    while (value != 0) {
+        count += static_cast<std::size_t>(value & 1U);
+        value >>= 1U;
+    }
+    return count;
+}
+
 }  // namespace
 
 InventoryReconciler::InventoryReconciler(ClassifySlotFn classifier,
@@ -22,14 +32,18 @@ InventoryStatus InventoryReconciler::Apply(const StatusDocument &document,
                                            InventoryDelta *delta)
 {
     if (classifier_ == nullptr || delta == nullptr ||
-        document.slot_count != kStatusSlotCount) {
+        document.slot_count > kStatusSlotCount ||
+        CountBits(document.reported_mask) != document.slot_count ||
+        (document.occupied_mask & ~document.reported_mask) != 0) {
         return InventoryStatus::kInvalidArgument;
     }
 
     std::array<SlotClassification, kStatusSlotCount> classifications{};
     for (std::size_t index = 0; index < kStatusSlotCount; ++index) {
+        if ((document.reported_mask & (uint64_t{1} << index)) == 0) continue;
         classifications[index] = classifier_(
             static_cast<uint8_t>(index), document.slots[index],
+            (document.occupied_mask & (uint64_t{1} << index)) != 0,
             classifier_context_);
         if (classifications[index] != SlotClassification::kEmpty &&
             classifications[index] != SlotClassification::kOccupied) {
@@ -40,6 +54,13 @@ InventoryStatus InventoryReconciler::Apply(const StatusDocument &document,
     InventoryDelta next_delta{};
     for (std::size_t index = 0; index < kStatusSlotCount; ++index) {
         InventorySlot &slot = slots_[index];
+        if ((document.reported_mask & (uint64_t{1} << index)) == 0) {
+            if (!slot.discovered) {
+                slot.consistent_reads = 0;
+                slot.record = StatusRecord{};
+            }
+            continue;
+        }
         const bool occupied =
             classifications[index] == SlotClassification::kOccupied;
         if (!slot.discovered) {

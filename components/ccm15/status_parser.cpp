@@ -389,6 +389,8 @@ StatusParseError ParseStatusXml(const char *data, std::size_t size,
     if (seen_slots != std::numeric_limits<uint64_t>::max()) {
         return StatusParseError::kMissingSlot;
     }
+    parsed.reported_mask = seen_slots;
+    parsed.occupied_mask = seen_slots;
     *document = parsed;
     return StatusParseError::kOk;
 }

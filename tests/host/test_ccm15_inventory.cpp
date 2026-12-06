@@ -15,7 +15,7 @@ struct Policy {
 };
 
 SlotClassification Classify(uint8_t slot, const StatusRecord &record,
-                            void *context)
+                            bool protocol_occupied, void *context)
 {
     const auto *policy = static_cast<const Policy *>(context);
     if (policy != nullptr && policy->invalid_slot == slot) {
@@ -24,8 +24,9 @@ SlotClassification Classify(uint8_t slot, const StatusRecord &record,
     if (policy != nullptr && policy->unknown_slot == slot) {
         return static_cast<SlotClassification>(0xFF);
     }
-    return record.bytes[0] == 0 ? SlotClassification::kEmpty
-                                : SlotClassification::kOccupied;
+    (void)record;
+    return protocol_occupied ? SlotClassification::kOccupied
+                             : SlotClassification::kEmpty;
 }
 
 StatusDocument DocumentWithOccupied(std::size_t occupied_count)
@@ -33,6 +34,10 @@ StatusDocument DocumentWithOccupied(std::size_t occupied_count)
     assert(occupied_count <= kStatusSlotCount);
     StatusDocument document{};
     document.slot_count = kStatusSlotCount;
+    document.reported_mask = UINT64_MAX;
+    document.occupied_mask = occupied_count == kStatusSlotCount
+                                 ? UINT64_MAX
+                                 : (uint64_t{1} << occupied_count) - 1U;
     for (std::size_t index = 0; index < occupied_count; ++index) {
         document.slots[index].bytes[0] = 1;
         document.slots[index].bytes[7] = static_cast<uint8_t>(index);
@@ -130,10 +135,54 @@ int main()
            InventoryStatus::kInvalidArgument);
     assert(inventory.Apply(document, nullptr) ==
            InventoryStatus::kInvalidArgument);
-    document.slot_count = kStatusSlotCount - 1;
+    document.slot_count = kStatusSlotCount - 2;
+    document.reported_mask = UINT64_MAX >> 1U;
+    assert(inventory.Apply(document, &delta) ==
+           InventoryStatus::kInvalidArgument);
+    document = StatusDocument{};
+    document.slot_count = 1;
+    document.reported_mask = uint64_t{1} << 2;
+    document.occupied_mask = uint64_t{1} << 3;
     assert(inventory.Apply(document, &delta) ==
            InventoryStatus::kInvalidArgument);
     assert(inventory.Snapshot(nullptr, 0, &count) ==
            InventoryStatus::kInvalidArgument);
+
+    Policy sparse_policy{};
+    InventoryReconciler sparse_inventory(Classify, &sparse_policy);
+    StatusDocument sparse{};
+    sparse.slot_count = 2;
+    sparse.reported_mask = (uint64_t{1} << 2) | (uint64_t{1} << 4);
+    sparse.occupied_mask = sparse.reported_mask;
+    sparse.slots[2].bytes[0] = 1;
+    sparse.slots[4].bytes[0] = 1;
+    assert(sparse_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    assert(sparse_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    assert(delta.discovered_count == 2);
+    sparse = StatusDocument{};
+    sparse.slot_count = 1;
+    sparse.reported_mask = uint64_t{1} << 2;
+    assert(sparse_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    assert(delta.discovered_count == 2);
+    assert(delta.present_count == 1);
+    assert(delta.changes[2] == InventoryChange::kMissing);
+    assert(delta.changes[4] == InventoryChange::kNone);
+
+    InventoryReconciler alternating_inventory(Classify, &sparse_policy);
+    sparse = StatusDocument{};
+    sparse.slot_count = 1;
+    sparse.reported_mask = uint64_t{1} << 6;
+    sparse.occupied_mask = sparse.reported_mask;
+    assert(alternating_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    sparse.reported_mask = uint64_t{1} << 7;
+    sparse.occupied_mask = sparse.reported_mask;
+    assert(alternating_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    sparse.reported_mask = uint64_t{1} << 6;
+    sparse.occupied_mask = sparse.reported_mask;
+    assert(alternating_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    assert(delta.discovered_count == 0);
+    assert(alternating_inventory.Apply(sparse, &delta) == InventoryStatus::kOk);
+    assert(delta.discovered_count == 1);
+    assert(delta.changes[6] == InventoryChange::kAdded);
     return 0;
 }

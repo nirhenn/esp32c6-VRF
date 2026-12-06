@@ -29,6 +29,7 @@ enum class InventoryChange : uint8_t {
 
 using ClassifySlotFn = SlotClassification (*)(uint8_t slot,
                                                const StatusRecord &record,
+                                               bool protocol_occupied,
                                                void *context);
 
 struct InventorySlot {

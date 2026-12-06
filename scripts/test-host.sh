@@ -12,6 +12,7 @@ SCENARIOS_BINARY="$BUILD_DIR/test_zone_scenarios"
 CCM_STATUS_PARSER_BINARY="$BUILD_DIR/test_ccm15_status_parser"
 CCM_INVENTORY_BINARY="$BUILD_DIR/test_ccm15_inventory"
 CCM_WORKER_BINARY="$BUILD_DIR/test_ccm15_worker"
+CCM_DIALECT_BINARY="$BUILD_DIR/test_ccm15_dialect"
 
 mkdir -p "$BUILD_DIR"
 
@@ -80,6 +81,15 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
 
 ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_dialect.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
+    -o "$CCM_DIALECT_BINARY"
+
+"$CCM_DIALECT_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
     "$PROJECT_ROOT/tests/host/test_ccm15_inventory.cpp" \
     "$PROJECT_ROOT/components/ccm15/inventory_reconciler.cpp" \
     -o "$CCM_INVENTORY_BINARY"
@@ -91,6 +101,7 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -I"$PROJECT_ROOT/components/zone_core/include" \
     "$PROJECT_ROOT/tests/host/test_ccm15_worker.cpp" \
     "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
     "$PROJECT_ROOT/components/ccm15/worker.cpp" \
     "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
     "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \

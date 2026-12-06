@@ -34,7 +34,8 @@ class CcmWorker {
 public:
     CcmWorker(zone_core::ZoneRegistry &registry,
               zone_core::HvacCommandQueue &commands, Transport transport,
-              DecodeRecordFn decoder, void *decoder_context);
+              DecodeRecordFn decoder, void *decoder_context,
+              CcmDialect dialect = CcmDialect::kLegacyElvcci);
 
     WorkerResult Step(int64_t now_us);
     bool AwaitingReadback() const;
@@ -50,6 +51,7 @@ private:
     Transport transport_{};
     DecodeRecordFn decoder_ = nullptr;
     void *decoder_context_ = nullptr;
+    CcmDialect dialect_ = CcmDialect::kLegacyElvcci;
     std::atomic_flag stepping_ = ATOMIC_FLAG_INIT;
     std::atomic<bool> awaiting_readback_{false};
     zone_core::HvacCommand in_flight_{};

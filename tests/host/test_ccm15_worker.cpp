@@ -28,6 +28,22 @@ std::string StatusXml(bool slot_zero_power)
     return xml;
 }
 
+std::string MideaStatusXml(uint8_t slot, bool occupied)
+{
+    char xml[128] = {};
+    if (occupied) {
+        std::snprintf(xml, sizeof(xml),
+                      "<response><a%u>01000000000000,</a%u></response>",
+                      static_cast<unsigned>(slot),
+                      static_cast<unsigned>(slot));
+    } else {
+        std::snprintf(xml, sizeof(xml), "<response><a%u>-</a%u></response>",
+                      static_cast<unsigned>(slot),
+                      static_cast<unsigned>(slot));
+    }
+    return xml;
+}
+
 struct FakeTransport {
     std::string response = StatusXml(false);
     TransportResult read_result = TransportResult::kOk;
@@ -207,5 +223,36 @@ int main()
     fake.now_us = std::numeric_limits<int64_t>::max();
     assert(worker.Step(std::numeric_limits<int64_t>::max()) ==
            WorkerResult::kPolled);
+
+    ZoneId midea_next_id = 100;
+    ZoneRegistry midea_registry(NextId, &midea_next_id);
+    ZoneId midea_zone_id = kInvalidZoneId;
+    assert(midea_registry.DiscoverZone(63, Capabilities(), "Zone 64", "Test",
+                                       &midea_zone_id) == Status::kOk);
+    assert(midea_registry.SetZoneEnabled(midea_zone_id, true) == Status::kOk);
+    assert(midea_registry.ApplyConfirmedState(midea_zone_id, initial, 1) ==
+           Status::kOk);
+    HvacCommandQueue midea_queue(midea_registry);
+    FakeTransport midea_fake{};
+    midea_fake.response = MideaStatusXml(63, true);
+    midea_fake.now_us = 10;
+    Transport midea_transport{Read, Write, Now, &midea_fake};
+    CcmWorker midea_worker(midea_registry, midea_queue, midea_transport, Decode,
+                           nullptr, CcmDialect::kMideaCcm15);
+    assert(midea_worker.Step(10) == WorkerResult::kPolled);
+    assert(midea_registry.Snapshot(midea_zone_id, 10, &snapshot) == Status::kOk);
+    assert(snapshot.confirmed.values.power);
+
+    midea_fake.response = MideaStatusXml(63, false);
+    midea_fake.now_us = 11;
+    assert(midea_worker.Step(11) == WorkerResult::kStateError);
+    assert(midea_registry.Snapshot(midea_zone_id, 11, &snapshot) == Status::kOk);
+    assert(snapshot.confirmed.values.power);
+
+    midea_fake.response = MideaStatusXml(2, true);
+    midea_fake.now_us = 12;
+    assert(midea_worker.Step(12) == WorkerResult::kStateError);
+    assert(midea_registry.Snapshot(midea_zone_id, 12, &snapshot) == Status::kOk);
+    assert(snapshot.confirmed.values.power);
     return 0;
 }
