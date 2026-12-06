@@ -20,7 +20,7 @@ where the panel must explain them.
 | [`UI_UX_DESIGN.md`](UI_UX_DESIGN.md) (authoritative) | Experience goals, navigation, state semantics, pairing, reset rules |
 | [`DDD_ESP32-C6_VRF_Multi-Zone_Bridge.md`](DDD_ESP32-C6_VRF_Multi-Zone_Bridge.md) | Zone registry limits, confirmed-state contract, protocol scopes |
 | [`ELECTRA_SMART_SUPPORT_PLAN.md`](ELECTRA_SMART_SUPPORT_PLAN.md) | How the Electra Cloud backend must be described |
-| [`ui/wireframes/`](ui/wireframes/) and [`ui/canvas/`](ui/canvas/) | Layout, visual system, gestures, and copy for ten screens |
+| [`ui/wireframes/`](ui/wireframes/) and [`ui/canvas/`](ui/canvas/) | Layout, visual system, gestures, and copy for eleven screens |
 
 **How to use it.** Designers start from sections 2, 6, and 8. Firmware
 engineers start from sections 7, 9, and 12. Reviewers use the checklist in
@@ -61,7 +61,8 @@ conflict, the lower number wins.
 | Firmware layout | Two 5 MiB OTA slots; Phase 1 image 0x164360 bytes (72% of a slot free) | Glyph sets and the wallpaper must fit the budget in [`PHASE_1_RESOURCE_BASELINE.md`](PHASE_1_RESOURCE_BASELINE.md) |
 
 The ecosystem profile (Zigbee + Matter or Zigbee + HomeKit) and the HVAC
-backend (CCM-15 or Electra Cloud) are fixed at build time. The UI shows both
+backend (local Electra ELVCCI-015 / Midea CCM-15, or Electra Smart Cloud) are
+fixed at build time. The UI shows both
 but never offers to change them.
 
 ## 4. Information architecture and navigation
@@ -196,7 +197,7 @@ accepting a command is not proof the unit applied it. It never says "local".
 
 ## 8. Screen specifications
 
-Ten screens make up version 1. Every screen has a 48 px header row: Back on
+Eleven screens make up version 1. Every screen has a 48 px header row: Back on
 the left, title, and one status or action on the right. Screenshots are
 rendered from the canvas sources in [`ui/canvas/`](ui/canvas/); fonts may
 differ slightly from the device build.
@@ -299,16 +300,22 @@ reflash to change*).
 
 ### 8.7 HVAC & Zones
 
-| Normal | Zone limit reached |
-| --- | --- |
-| ![HVAC and zones](ui/wireframes/07-hvac.png) | ![Zone limit message](ui/wireframes/07b-hvac-limit.png) |
+| Local controller | Zone limit reached | Electra Smart Cloud build |
+| --- | --- | --- |
+| ![HVAC and zones, local](ui/wireframes/07-hvac.png) | ![Zone limit message](ui/wireframes/07b-hvac-limit.png) | ![HVAC and zones, cloud](ui/wireframes/07c-hvac-electra.png) |
 
-- Backend card (*CCM-15 · local HTTP*, address, poll age — or *Electra Smart ·
-  cloud*).
-- Four counts: Detected, Online, Enabled (*10/10*), Missing.
-- Unit rows: slot, name, status line, enable switch. New units need review
-  before enabling. Enabling past the limit shows *Limit is 10 enabled zones —
-  disable one first*.
+- **Backend card:** shows the one backend compiled into this build.
+    - Local build: *Electra ELVCCI-015 / CCM-15 · local*, controller address
+      and poll age, *works offline*.
+    - Cloud build: *Electra Smart Cloud* with the masked account number and
+      sync age, and the note that a cloud OK is not proof the unit applied it.
+      Tapping it opens Electra setup (8.11).
+- **Four counts:** Detected (cloud: *In account*), Online, Enabled (*10/10*),
+  Missing.
+- **Unit rows:** slot or Electra device, name, status line, enable switch. New
+  units need review before enabling. Enabling past the limit shows *Limit is 10
+  enabled zones — disable one first*.
+- **Header action:** *Rescan 64* (local) or *Refresh list* (cloud).
 - Footer note: changing the zone set may need Zigbee re-pairing.
 
 ### 8.8 Zigbee pairing
@@ -337,6 +344,37 @@ Brightness slider (5–100%), *Active → Dim after* (15 s, 30 s, 1 min, Never),
 *Dim → Off after* (1, 2, 5 min, Never; options shorter than Dim are
 disabled), *Touch from Off opens* (Last screen, Home, Glance), and switches
 for Wallpaper and Pixel shift. A *Preview idle* link opens the glance.
+
+### 8.11 Electra Smart Cloud setup
+
+| 1 · Explanation | 2 · Mobile number | 3 · SMS code |
+| --- | --- | --- |
+| ![Electra setup explanation](ui/wireframes/11-electra-intro.png) | ![Mobile number entry](ui/wireframes/11b-electra-phone.png) | ![SMS code entry](ui/wireframes/11c-electra-code.png) |
+
+| 4 · Choose zones | Sign-in expired |
+| --- | --- |
+| ![Choose zones](ui/wireframes/11d-electra-zones.png) | ![Sign-in expired](ui/wireframes/11e-electra-expired.png) |
+
+**Purpose:** link the Electra Smart account in cloud builds only; local
+ELVCCI-015 builds never show it. Follows
+[`ELECTRA_SMART_SUPPORT_PLAN.md`](ELECTRA_SMART_SUPPORT_PLAN.md) §6.
+
+- **Step 1, explanation:** the build uses Electra's internet service; it
+  needs internet; a cloud-accepted command stays *Sending…* until the unit
+  reports back; the phone number and SMS code are not stored. A note points
+  local-controller owners to the ccm15 build.
+- **Step 2, mobile number:** numeric keypad (50 px keys), formatted as
+  `05X-XXX-XXXX`, 10 digits required, *Send code*.
+- **Step 3, SMS code:** keypad entry and *Verify*; a rejected code clears the
+  field and says so. Linking then shows four steps: code verified, sign-in
+  token saved, session started, device list fetched.
+- **Step 4, choose zones:** the account's devices with a switch each; every
+  selected device becomes one zone, numbered in order. Past the zone limit:
+  *Limit is 10 zones — turn one off first*. *Save zones* ends on a
+  confirmation.
+- **Sign-in expired:** an amber card says the bridge stopped retrying to avoid
+  an Electra account lockout, shows the last good sync and the zones kept, and
+  offers *Get a new SMS code*. Zone names and assignments are kept.
 
 ## 9. Display power states
 
@@ -394,8 +432,8 @@ the affected controls.
 
 **CCM-15:** find, confirm, scan 64 slots twice, classify, review.
 
-**Electra Cloud** (per [`ELECTRA_SMART_SUPPORT_PLAN.md`](ELECTRA_SMART_SUPPORT_PLAN.md) §6),
-all on the panel:
+**Electra Smart Cloud** (per [`ELECTRA_SMART_SUPPORT_PLAN.md`](ELECTRA_SMART_SUPPORT_PLAN.md) §6),
+all on the Electra Smart Cloud setup screen (8.11):
 
 1. Explain that this backend uses Electra's internet service.
 2. Enter the phone number registered in Electra Smart.

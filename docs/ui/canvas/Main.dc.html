@@ -103,10 +103,10 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["CCM-15 (local)","Electra Cloud"],"default":"CCM-15 (local)"},"ecosystem":{"editor":"enum","options":["Matter","HomeKit"],"default":"Matter"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["ELVCCI-015 / CCM-15 (local)","Electra Smart Cloud"],"default":"ELVCCI-015 / CCM-15 (local)"},"ecosystem":{"editor":"enum","options":["Matter","HomeKit"],"default":"Matter"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
 renderVals() {
-const local = (this.props.backend ?? 'CCM-15 (local)') !== 'Electra Cloud';
+const local = (this.props.backend ?? 'ELVCCI-015 / CCM-15 (local)') !== 'Electra Smart Cloud';
 const matter = (this.props.ecosystem ?? 'Matter') !== 'HomeKit';
 const base = 'display:flex;align-items:center;justify-content:center;height:28px;border-radius:8px;font-size:12px;font-weight:700;';
 const st = ['ok','ok','send','ok','off','ok','ok','ok','ok','ok'];
@@ -116,8 +116,8 @@ chip: base + (s === 'ok' ? 'background:#1A2E24;color:#7BE0A3;' : s === 'send' ? 
 }));
 return {
 zones,
-backendShort: local ? 'CCM-15 local' : 'Electra Cloud',
-backendName: local ? 'CCM-15 · local' : 'Electra Smart · cloud',
+backendShort: local ? 'ELVCCI-015 local' : 'Electra Smart Cloud',
+backendName: local ? 'ELVCCI-015 · local' : 'Electra Smart · cloud',
 backendDetail: local ? '10 of 12 units enabled' : 'Internet · synced 6 s ago',
 ecoName: matter ? 'Matter' : 'HomeKit',
 ecoLine1: matter ? 'Apple Home' : 'HomeKit (dev)',

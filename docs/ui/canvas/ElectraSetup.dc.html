@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Electra Smart Cloud setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer;padding:0}
+button:disabled{cursor:default}
+@keyframes espin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; background: #000000; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 10px; font-variant-numeric: tabular-nums; user-select: none">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px; flex: none">
+<div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+<sc-if value="{{backIsLink}}" hint-placeholder-val="{{ true }}">
+<a href="Hvac.dc.html" aria-label="Back to HVAC and zones" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+</sc-if>
+<sc-if value="{{backIsStep}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{back}}" aria-label="Previous step" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+</sc-if>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700; white-space: nowrap">{{title}}</h1>
+<span style="font-size: 12px; color: #98A2B3">Electra Smart Cloud · {{stepLabel}}</span>
+</div>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0E2238; color: #7DB8FF; font-size: 12px; font-weight: 600; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg>Cloud</span>
+</div>
+
+<sc-if value="{{vIntro}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #12161B; border: 1px solid #232A33; border-radius: 16px">
+<span style="font-size: 16px; font-weight: 700">This build controls your AC through Electra’s internet service</span>
+<ul style="margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; color: #C9D1DB">
+<li>Needs a working internet connection. Without it, zones show as Stale.</li>
+<li>A command the cloud accepts is still shown as <strong style="color: #FFC266">Sending…</strong> until the unit reports it back.</li>
+<li>You sign in with the phone number registered in the Electra Smart app. The number and SMS code are not stored.</li>
+</ul>
+</div>
+<span style="font-size: 12px; color: #98A2B3">For the local ELVCCI-015 / CCM-15 controller, flash the ccm15 build instead.</span>
+<button type="button" onClick="{{toPhone}}" style="margin-top: auto; height: 56px; border-radius: 16px; background: #E8EEF6; border: 0; color: #0A0D12; font-size: 16px; font-weight: 700">Continue</button>
+</sc-if>
+
+<sc-if value="{{vExpired}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; background: #2A1E08; border: 1.5px solid #6A4A12; border-radius: 16px">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #FFC266"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Electra sign-in expired</span>
+<span style="font-size: 14px; line-height: 1.4; color: #E8D5B0">The bridge stopped retrying to avoid an Electra account lockout. Zones show their last values as Stale until you sign in again.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 12px; color: #98A2B3">Last good sync</span><span style="font-size: 15px; font-weight: 700">18 min ago</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 12px; color: #98A2B3">Zones kept</span><span style="font-size: 15px; font-weight: 700">10 of 10</span></div>
+</div>
+<span style="font-size: 12px; color: #98A2B3">Zone names and assignments stay as they are.</span>
+<button type="button" onClick="{{toPhone}}" style="margin-top: auto; height: 56px; border-radius: 16px; background: #E8EEF6; border: 0; color: #0A0D12; font-size: 16px; font-weight: 700">Get a new SMS code</button>
+</sc-if>
+
+<sc-if value="{{vEntry}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 13px; color: #C9D1DB">{{entryHelp}}</span>
+<div role="textbox" aria-label="{{entryAria}}" style="{{fieldStyle}}"><span style="{{fieldTextStyle}}">{{fieldText}}</span><span style="width: 2px; height: 26px; background: #7DB8FF" aria-hidden="true"></span></div>
+<span style="{{hintStyle}}">{{hint}}</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: auto">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="12">
+<button type="button" onClick="{{k.press}}" disabled="{{k.disabled}}" aria-label="{{k.aria}}" style="{{k.style}}">{{k.label}}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{vLinking}}" hint-placeholder-val="{{ false }}">
+<ol style="margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<li style="{{s.row}}"><span style="{{s.icon}}">{{s.mark}}</span><span style="flex: 1 1 auto">{{s.label}}</span><span style="font-size: 12px; color: #98A2B3">{{s.note}}</span></li>
+</sc-for>
+</ol>
+<span style="font-size: 12px; color: #98A2B3; margin-top: auto">The sign-in token is kept in encrypted storage. The session itself lives in memory only.</span>
+</sc-if>
+
+<sc-if value="{{vDevices}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 13px; color: #C9D1DB">Each device you pick becomes one zone.</span>
+<span style="{{countStyle}}">{{selCount}} of 10 selected</span>
+</div>
+<div style="height: 284px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px">
+<sc-for list="{{devices}}" as="d" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 12px; height: 52px; flex: none; padding: 0 6px 0 12px; background: #12161B; border: 1px solid #232A33; border-radius: 12px">
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0">
+<span style="font-size: 14px; font-weight: 600">{{d.name}}</span>
+<span style="{{d.subStyle}}">{{d.sub}}</span>
+</div>
+<button type="button" role="switch" aria-checked="{{d.checked}}" aria-label="{{d.aria}}" onClick="{{d.toggle}}" style="width: 64px; height: 48px; background: transparent; border: 0; display: flex; align-items: center; justify-content: center"><span style="{{d.track}}"><span style="{{d.knob}}"></span></span></button>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 10px; align-items: center; margin-top: auto">
+<span style="{{limitStyle}}">{{limitMsg}}</span>
+<button type="button" onClick="{{finish}}" disabled="{{noneSelected}}" style="{{finishStyle}}">Save zones</button>
+</div>
+</sc-if>
+
+<sc-if value="{{vDone}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; text-align: center">
+<span style="width: 64px; height: 64px; border-radius: 50%; background: #0F2A1C; color: #7BE0A3; display: flex; align-items: center; justify-content: center"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>
+<span style="font-size: 20px; font-weight: 700">{{selCount}} zones linked</span>
+<span style="font-size: 14px; line-height: 1.4; color: #C9D1DB; max-width: 380px">Live values appear as each unit reports in. Changes made in the Electra Smart app show here too.</span>
+</div>
+<a href="Hvac.dc.html" style="margin-top: auto; height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: #E8EEF6; color: #0A0D12; font-size: 16px; font-weight: 700">Done</a>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startAt":{"editor":"enum","options":["First-time setup","Sign-in expired"],"default":"First-time setup"},"simulateWrongCode":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+const expired = (props.startAt ?? 'First-time setup') === 'Sign-in expired';
+this.DEV = ['Living Room AC', 'Master Bedroom AC', 'Kitchen AC', 'Kids Room AC', 'Office AC', 'Guest Room AC', 'Dining AC', 'Safe Room AC', 'Hallway AC', 'Basement AC', 'Balcony AC'];
+const on = {};
+this.DEV.forEach((d, i) => { on[i] = i < 6; });
+this.state = { view: expired ? 'expired' : 'intro', phone: '', code: '', err: '', step: 0, on, limitHit: false, tries: 0 };
+this.timers = [];
+}
+componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); }
+later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+submitPhone() {
+if (this.state.phone.length !== 10 || this.state.phone[0] !== '0') { this.setState({ err: 'Enter the 10-digit mobile number used in Electra Smart.' }); return; }
+this.setState({ view: 'code', code: '', err: '' });
+}
+submitCode() {
+const c = this.state.code;
+if (c.length < 4) { this.setState({ err: 'Enter the full code from the SMS.' }); return; }
+if (this.props.simulateWrongCode && this.state.tries < 1) {
+this.setState({ code: '', tries: this.state.tries + 1, err: 'Code not accepted. Check the SMS and try again.' });
+return;
+}
+this.setState({ view: 'linking', step: 0, err: '' });
+this.later(() => this.setState({ step: 1 }), 700);
+this.later(() => this.setState({ step: 2 }), 1400);
+this.later(() => this.setState({ step: 3 }), 2100);
+this.later(() => this.setState({ step: 4, view: this.props.startAt === 'Sign-in expired' ? 'done' : 'devices' }), 2800);
+}
+keypad(field, max, submitLabel, submit) {
+const base = 'height:50px;border-radius:12px;font-size:20px;font-weight:600;box-sizing:border-box;';
+const key = base + 'background:#1A2028;border:1px solid #2A323D;color:#F2F4F7;';
+const val = this.state[field];
+const type = (d) => () => { if (this.state[field].length < max) this.setState({ [field]: this.state[field] + d, err: '' }); };
+const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => ({ label: d, aria: d, style: key, press: type(d), disabled: false }));
+keys.push({ label: '⌫', aria: 'Delete', style: base + 'background:#12161B;border:1px solid #2A323D;color:#C9D1DB;', press: () => this.setState({ [field]: this.state[field].slice(0, -1), err: '' }), disabled: false });
+keys.push({ label: '0', aria: '0', style: key, press: type('0'), disabled: false });
+keys.push({ label: submitLabel, aria: submitLabel, style: base + 'background:#E8EEF6;border:0;color:#0A0D12;font-size:15px;font-weight:700;' + (val ? '' : 'opacity:0.4;'), press: submit, disabled: !val });
+return keys;
+}
+renderVals() {
+const s = this.state, v = s.view;
+const expiredFlow = (this.props.startAt ?? '') === 'Sign-in expired';
+const fmtPhone = (p) => p.length <= 3 ? p : p.length <= 6 ? p.slice(0, 3) + '-' + p.slice(3) : p.slice(0, 3) + '-' + p.slice(3, 6) + '-' + p.slice(6);
+const isPhone = v === 'phone', isCode = v === 'code';
+const titles = { intro: 'Link Electra account', expired: 'Sign in again', phone: 'Mobile number', code: 'SMS code', linking: 'Linking account', devices: 'Choose zones', done: 'Account linked' };
+const stepNo = { intro: 1, expired: 1, phone: 2, code: 3, linking: 3, devices: 4, done: 4 }[v];
+const steps = ['SMS code verified', 'Sign-in token saved', 'Session started', 'Device list fetched'].map((label, i) => {
+const done = i < s.step, active = i === s.step;
+const circle = 'width:24px;height:24px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-sizing:border-box;';
+return {
+label, mark: done ? '✓' : active ? '' : String(i + 1), note: done ? 'done' : active ? 'working…' : '',
+icon: circle + (done ? 'background:#0F2A1C;color:#7BE0A3;' : active ? 'border:3px solid #1F4A7A;border-top-color:#7DB8FF;animation:espin 0.8s linear infinite;' : 'border:1.5px solid #3A424D;color:#98A2B3;'),
+row: 'display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:12px;font-size:14px;' + (active ? 'background:#0B1726;border:1.5px solid #1F4A7A;color:#F2F4F7;font-weight:600;' : 'border:1px solid transparent;color:' + (done ? '#C9D1DB' : '#98A2B3') + ';')
+};
+});
+const selCount = Object.values(s.on).filter(Boolean).length;
+const devices = this.DEV.map((name, i) => {
+const v2 = !!s.on[i];
+return {
+name, sub: v2 ? 'Zone ' + (Object.keys(s.on).filter((k) => s.on[k] && Number(k) <= i).length) : 'Not used',
+subStyle: 'font-size:12px;color:' + (v2 ? '#7BE0A3' : '#98A2B3') + ';',
+checked: v2 ? 'true' : 'false', aria: (v2 ? 'Remove ' : 'Use ') + name,
+track: 'width:52px;height:30px;border-radius:999px;display:flex;align-items:center;padding:3px;box-sizing:border-box;' + (v2 ? 'background:#7BE0A3;justify-content:flex-end;' : 'background:#2A323D;justify-content:flex-start;'),
+knob: 'width:24px;height:24px;border-radius:50%;background:' + (v2 ? '#0A0D12' : '#98A2B3') + ';',
+toggle: () => {
+if (!v2 && selCount >= 10) { this.setState({ limitHit: true }); return; }
+this.setState({ on: { ...s.on, [i]: !v2 }, limitHit: false });
+}
+};
+});
+const field = isPhone ? s.phone : s.code;
+return {
+vIntro: v === 'intro', vExpired: v === 'expired', vEntry: isPhone || isCode, vLinking: v === 'linking', vDevices: v === 'devices', vDone: v === 'done',
+backIsLink: v === 'intro' || v === 'expired' || v === 'done', backIsStep: v === 'phone' || v === 'code' || v === 'devices' || v === 'linking',
+title: titles[v], stepLabel: 'step ' + stepNo + ' of 4',
+entryHelp: isPhone ? 'The number registered in the Electra Smart app.' : 'We sent a code to ' + fmtPhone(s.phone) + '.',
+entryAria: isPhone ? 'Mobile number' : 'SMS code',
+fieldText: field ? (isPhone ? fmtPhone(field) : field.split('').join(' ')) : (isPhone ? '05X-XXX-XXXX' : 'Code'),
+fieldTextStyle: 'flex:1 1 auto;font-size:' + (isCode && field ? '26px;letter-spacing:4px;' : '22px;') + 'font-weight:600;color:' + (field ? '#F2F4F7' : '#5C6470') + ';',
+fieldStyle: 'height:56px;flex:none;display:flex;align-items:center;gap:2px;padding:0 16px;border-radius:12px;background:#0C0F13;box-sizing:border-box;border:1.5px solid ' + (s.err ? '#FF8A8A' : '#2F5E92') + ';',
+hint: s.err || (isPhone ? 'Not stored on the bridge.' : 'Didn’t get it? Go back to resend in 0:45.'),
+hintStyle: 'font-size:12px;font-weight:600;color:' + (s.err ? '#FF8A8A' : '#98A2B3') + ';',
+keys: isPhone ? this.keypad('phone', 10, 'Send code', () => this.submitPhone()) : isCode ? this.keypad('code', 6, 'Verify', () => this.submitCode()) : [],
+steps, devices, selCount,
+countStyle: 'font-size:13px;font-weight:700;color:' + (selCount >= 10 ? '#FFC266' : '#F2F4F7') + ';',
+limitMsg: s.limitHit ? 'Limit is 10 zones — turn one off first.' : 'You can change this later in HVAC & Zones.',
+limitStyle: 'flex:1 1 auto;font-size:12px;font-weight:600;line-height:1.3;color:' + (s.limitHit ? '#FFC266' : '#98A2B3') + ';',
+noneSelected: selCount === 0,
+finishStyle: 'width:150px;height:52px;flex:none;border-radius:14px;border:0;font-size:15px;font-weight:700;background:#E8EEF6;color:#0A0D12;' + (selCount === 0 ? 'opacity:0.4;' : ''),
+toPhone: () => this.setState({ view: 'phone', phone: '', err: '' }),
+back: () => { this.timers.forEach((t) => clearTimeout(t)); this.timers = []; this.setState({ view: v === 'code' ? 'phone' : v === 'devices' ? 'code' : v === 'linking' ? 'code' : (expiredFlow ? 'expired' : 'intro'), err: '', step: 0 }); },
+finish: () => this.setState({ view: 'done' })
+};
+}
+}
+</script>
+</body>
+</html>

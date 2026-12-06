@@ -26,16 +26,27 @@ button{font-family:inherit;cursor:pointer;padding:0}
 <button type="button" style="height: 48px; padding: 0 16px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 14px; font-weight: 600">{{rescan}}</button>
 </div>
 
+<sc-if value="{{local}}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: #12161B; border: 1px solid #232A33; border-radius: 16px">
 <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
-<span style="font-size: 15px; font-weight: 700">{{bName}}</span>
-<span style="font-size: 12px; color: #98A2B3">{{bLine}}</span>
+<span style="font-size: 15px; font-weight: 700">Electra ELVCCI-015 / CCM-15 · local</span>
+<span style="font-size: 12px; color: #98A2B3">192.168.68.20 · polled 3 s ago · works offline</span>
 </div>
 <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
 </div>
+</sc-if>
+<sc-if value="{{cloud}}" hint-placeholder-val="{{ false }}">
+<a href="ElectraSetup.dc.html" aria-label="Electra Smart account" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 10px 12px 14px; background: #12161B; border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 15px; font-weight: 700">Electra Smart Cloud · 05X-XXX-XX12</span>
+<span style="font-size: 12px; color: #98A2B3">Needs internet · synced 6 s ago · cloud OK ≠ applied</span>
+</div>
+<span style="display: flex; align-items: center; gap: 6px"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+</a>
+</sc-if>
 
 <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
-<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">12</span><span style="font-size: 12px; color: #98A2B3">Detected</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">{{detected}}</span><span style="font-size: 12px; color: #98A2B3">{{detLabel}}</span></div>
 <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">11</span><span style="font-size: 12px; color: #98A2B3">Online</span></div>
 <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">{{enabled}}/10</span><span style="font-size: 12px; color: #98A2B3">Enabled</span></div>
 <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700; color: #FF8A8A">1</span><span style="font-size: 12px; color: #98A2B3">Missing</span></div>
@@ -44,7 +55,7 @@ button{font-family:inherit;cursor:pointer;padding:0}
 <div style="display: flex; flex-direction: column; gap: 6px">
 <sc-for list="{{units}}" as="u" hint-placeholder-count="3">
 <div style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 6px 0 12px; background: #12161B; border: 1px solid #232A33; border-radius: 12px">
-<span style="width: 24px; font-size: 13px; font-weight: 600; color: #98A2B3">{{u.slot}}</span>
+<span style="width: 30px; font-size: 13px; font-weight: 600; color: #98A2B3">{{u.slot}}</span>
 <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0">
 <span style="font-size: 14px; font-weight: 600">{{u.name}}</span>
 <span style="{{u.subStyle}}">{{u.sub}}</span>
@@ -58,20 +69,24 @@ button{font-family:inherit;cursor:pointer;padding:0}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["CCM-15 (local)","Electra Cloud"],"default":"CCM-15 (local)"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["ELVCCI-015 / CCM-15 (local)","Electra Smart Cloud"],"default":"ELVCCI-015 / CCM-15 (local)"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
 constructor(props) {
 super(props);
 this.state = { on: { a: true, b: true, c: false }, blocked: false };
 }
 renderVals() {
-const local = (this.props.backend ?? 'CCM-15 (local)') !== 'Electra Cloud';
+const local = (this.props.backend ?? 'ELVCCI-015 / CCM-15 (local)') !== 'Electra Smart Cloud';
 const on = this.state.on;
 const enabled = 8 + (on.a ? 1 : 0) + (on.b ? 1 : 0) + (on.c ? 1 : 0);
-const U = [
+const U = local ? [
 { k: 'a', slot: '03', name: 'Living Room', sub: '24.5° · Cool · online', tone: '#98A2B3' },
 { k: 'b', slot: '07', name: 'Office', sub: 'Missing · last seen 12 min ago', tone: '#FF8A8A' },
 { k: 'c', slot: '11', name: 'AC 11', sub: 'New unit · review before enabling', tone: '#FFC266' }
+] : [
+{ k: 'a', slot: 'E1', name: 'Living Room AC', sub: '24.5° · Cool · synced 6 s ago', tone: '#98A2B3' },
+{ k: 'b', slot: 'E5', name: 'Office AC', sub: 'No telemetry · last seen 12 min ago', tone: '#FF8A8A' },
+{ k: 'c', slot: 'E11', name: 'Balcony AC', sub: 'New in account · review before enabling', tone: '#FFC266' }
 ];
 const units = U.map((u) => {
 const v = on[u.k];
@@ -90,9 +105,8 @@ this.setState({ on: { ...on, [u.k]: !v }, blocked: false });
 });
 return {
 units, enabled,
-rescan: local ? 'Rescan 64' : 'Refresh',
-bName: local ? 'CCM-15 · local HTTP' : 'Electra Smart · cloud',
-bLine: local ? '192.168.68.20 · polled 3 s ago · works offline' : 'Needs internet · cloud OK ≠ unit applied',
+rescan: local ? 'Rescan 64' : 'Refresh list',
+local, cloud: !local, detected: local ? 12 : 11, detLabel: local ? 'Detected' : 'In account',
 msg: this.state.blocked ? 'Limit is 10 enabled zones — disable one first.' : 'Enabling or removing a zone may need Zigbee re-pairing.',
 msgStyle: 'font-size:12px;font-weight:600;color:' + (this.state.blocked ? '#FFC266' : '#98A2B3') + ';'
 };
