@@ -109,5 +109,6 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$CCM_WORKER_BINARY"
 
 "$CCM_WORKER_BINARY"
+"$PROJECT_ROOT/scripts/test-ccm15-simulator.sh"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"
