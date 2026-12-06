@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zones dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.wp{background-color:#000;background-image:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.78)),url(./wallpaper-sunset.jpg);background-size:cover;background-position:center}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+</style>
+</helmet>
+<div class="wp" style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 6px">
+<a href="Main.dc.html" aria-label="Back to home" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+<h1 style="margin: 0 0 0 6px; font-size: 20px; font-weight: 700">Zones</h1>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: #C9D1DB">
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #7BE0A3"></span>Wi-Fi</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #7BE0A3"></span>CCM</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #7BE0A3"></span>Zigbee</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #7BE0A3"></span>Matter</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="4">
+<a href="ZoneDetail.dc.html" aria-label="{{c.aria}}" style="{{c.cardStyle}}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<span style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.name}}</span>
+<span style="{{c.pillStyle}}">{{c.pill}}</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 6px">
+<span style="{{c.tempStyle}}">{{c.room}}</span>
+<span style="font-size: 12px; color: #98A2B3">room</span>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600">
+<span style="{{c.setStyle}}">{{c.setText}}</span>
+<span style="{{c.modeStyle}}">{{c.mode}}</span>
+</div>
+</a>
+</sc-for>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: auto; height: 56px">
+<button type="button" onClick="{{prev}}" disabled="{{atStart}}" aria-label="Previous page" style="width: 96px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 16px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; color: #F2F4F7; font-size: 15px; font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Prev</button>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span style="font-size: 15px; font-weight: 700">Page {{pageNo}} / 3</span>
+<span style="font-size: 12px; color: #98A2B3">9 online · 10 enabled</span>
+</div>
+<button type="button" onClick="{{next}}" disabled="{{atEnd}}" aria-label="Next page" style="width: 96px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 16px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; color: #F2F4F7; font-size: 15px; font-weight: 600">Next<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { page: 0 };
+}
+renderVals() {
+const Z = [
+{ name: 'Living Room', room: '24.5°', set: 23, mode: 'Cool', s: 'ok' },
+{ name: 'Master Bedroom', room: '21.0°', set: null, mode: 'Off', s: 'ok' },
+{ name: 'Kitchen', room: '25.0°', set: 24, req: 22, mode: 'Cool', s: 'send' },
+{ name: 'Kids Room', room: '23.5°', set: 24, mode: 'Auto', s: 'ok' },
+{ name: 'Office', room: '26.0°', set: 23, mode: 'Cool', s: 'off', age: '12 min ago' },
+{ name: 'Guest Room', room: '22.0°', set: null, mode: 'Off', s: 'ok' },
+{ name: 'Dining', room: '24.0°', set: 23, mode: 'Cool', s: 'ok' },
+{ name: 'Safe Room', room: '23.0°', set: 24, mode: 'Dry', s: 'ok' },
+{ name: 'Hallway', room: '24.5°', set: 25, mode: 'Fan', s: 'ok' },
+{ name: 'Basement', room: '19.5°', set: 22, mode: 'Heat', s: 'ok' }
+];
+const modeColor = { Cool: '#6CB4FF', Heat: '#FF9A4D', Auto: '#B9A6FF', Dry: '#6FD3C7', Fan: '#C9D1DB', Off: '#98A2B3' };
+const pill = 'display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;';
+const card = 'display:flex;flex-direction:column;justify-content:space-between;height:152px;box-sizing:border-box;padding:12px;border-radius:16px;';
+const page = this.state.page;
+const cards = Z.slice(page * 4, page * 4 + 4).map((z) => {
+const off = z.s === 'off';
+const send = z.s === 'send';
+return {
+name: z.name,
+aria: z.name + ', ' + (off ? 'offline' : z.mode),
+room: z.room,
+mode: off ? 'Last ' + z.age : z.mode,
+cardStyle: card + (off ? 'background:rgba(8,9,11,0.82);border:1.5px dashed #6B2A2A;' : send ? 'background:rgba(24,19,9,0.86);border:1.5px solid #6A4A12;' : 'background:rgba(12,15,20,0.78);border:1px solid #232A33;'),
+pill: off ? 'Offline' : send ? 'Sending…' : 'Online',
+pillStyle: pill + (off ? 'background:#3A1414;color:#FF8A8A;' : send ? 'background:#3A2A0C;color:#FFC266;' : 'background:#0F2A1C;color:#7BE0A3;'),
+tempStyle: 'font-size:40px;font-weight:600;letter-spacing:-0.02em;line-height:1;' + (off ? 'color:#5C6470;' : 'color:#F2F4F7;'),
+setText: off ? 'Retry' : send ? 'Set ' + z.set + '° → ' + z.req + '°' : z.set == null ? 'Standby' : 'Set ' + z.set + '°',
+setStyle: off ? 'color:#FF8A8A;' : send ? 'color:#FFC266;' : 'color:#F2F4F7;',
+modeStyle: off ? 'color:#98A2B3;font-weight:500;' : 'color:' + modeColor[z.mode] + ';'
+};
+});
+return {
+cards,
+pageNo: page + 1,
+atStart: page === 0,
+atEnd: page === 2,
+prev: () => this.setState({ page: Math.max(0, page - 1) }),
+next: () => this.setState({ page: Math.min(2, page + 1) })
+};
+}
+}
+</script>
+</body>
+</html>

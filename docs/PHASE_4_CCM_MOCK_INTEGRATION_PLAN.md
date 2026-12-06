@@ -12,6 +12,13 @@ deterministic mock transport, explicit controller discovery, and one serialized
 worker. It connects mock status and command/readback cycles to the Phase 3
 zone-state core without enabling evidence-free physical control.
 
+The simulator and discovery path support two strictly separated dialects:
+`legacy-elvcci` (`p00`–`p63`, fixed 16-hex records) and the pinned Midea CCM15
+reference (`a0`–`a63`, `-` empty markers, seven-byte comma-terminated records).
+Detection is read-only, requires two identical valid responses, and rejects
+ambiguous or changing dialects. Protocol provenance and confidence are recorded
+in [CCM15_PROTOCOL_PROVENANCE.md](CCM15_PROTOCOL_PROVENANCE.md).
+
 Live ELVCCI-015 empty-slot sentinels, record nibbles, mode and fan encodings,
 read/write asymmetry, authentication behavior, supported advertisements, and
 safe production timing remain Phase 7 evidence gates. Mock success is never
@@ -88,6 +95,20 @@ Manual IPv4 or hostname input passes the same validator.
 
 Gate: host tests prove subnet boundaries, candidate limits, deadlines, rate
 limits, cancellation, ambiguity handling, and read-only behavior.
+
+### 4D.1 — dual-dialect simulator
+
+Add a deterministic Python HTTP simulator for both supported dialects. It
+serves status and control endpoints, preserves 64 stable slot identities, and
+supports synthetic 0, 1, 6, 8, 9, and 64-unit scenarios. Fault controls cover
+delay, timeout, disconnect, malformed/truncated/oversized XML, sparse slots,
+accepted writes without state change, delayed readback, wrong-password return,
+wrong-zone mutation, and restart. Shared golden vectors prevent the simulator
+and firmware from independently implementing the same mistake.
+
+Gate: host and CI tests drive discovery and repeated write/readback cycles
+against the simulator for each dialect. Passing this gate is software evidence,
+not physical ELVCCI/Midea compatibility evidence.
 
 ### 4E — review and verification
 

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zone detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.zdwp{background-color:#000;background-image:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.8)),url(./wallpaper-sunset.jpg);background-size:cover;background-position:center}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer;padding:0}
+button:disabled{cursor:default}
+</style>
+</helmet>
+<div class="zdwp" onPointerDown="{{pd}}" onPointerUp="{{pu}}" onPointerCancel="{{pc}}" style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums; touch-action: pan-y; user-select: none">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+<sc-if value="{{embedded}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{close}}" aria-label="Close zone detail" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #2A313B; color: #F2F4F7; box-sizing: border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</sc-if>
+<sc-if value="{{notEmbedded}}" hint-placeholder-val="{{ true }}">
+<a href="Zones.dc.html" aria-label="Back to zones" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #2A313B; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+</sc-if>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{name}}</h1>
+<span style="font-size: 12px; color: #B4BCC8">Zone {{num}} of 10 · CCM slot {{slot}}</span>
+</div>
+</div>
+<button type="button" onClick="{{togglePower}}" disabled="{{offline}}" aria-label="{{powerAria}}" style="{{powerStyle}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg>{{powerLabel}}</button>
+</div>
+
+<div style="display: flex; gap: 10px; height: 176px">
+<div style="flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 4px">
+<span style="font-size: 12px; font-weight: 600; color: #B4BCC8; text-transform: uppercase; letter-spacing: 0.06em">{{roomLabel}}</span>
+<span style="{{roomStyle}}">{{room}}</span>
+<span style="{{activityStyle}}">{{activity}}</span>
+</div>
+<div style="{{targetCardStyle}}">
+<span style="font-size: 12px; font-weight: 600; color: #B4BCC8; text-transform: uppercase; letter-spacing: 0.06em">Target</span>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<button type="button" onClick="{{down}}" disabled="{{offline}}" aria-label="Lower target 1 degree" style="{{stepStyle}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+<span style="{{targetStyle}}">{{targetShown}}</span>
+<button type="button" onClick="{{up}}" disabled="{{offline}}" aria-label="Raise target 1 degree" style="{{stepStyle}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+</div>
+<span style="{{targetNoteStyle}}">{{targetNote}}</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px" role="group" aria-label="Mode">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="6">
+<button type="button" onClick="{{m.pick}}" disabled="{{offline}}" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button>
+</sc-for>
+</div>
+
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="width: 40px; font-size: 13px; font-weight: 600; color: #B4BCC8">Fan</span>
+<div style="flex: 1 1 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px" role="group" aria-label="Fan speed">
+<sc-for list="{{fans}}" as="f" hint-placeholder-count="4">
+<button type="button" onClick="{{f.pick}}" disabled="{{offline}}" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; align-items: center; gap: 8px; margin-top: auto">
+<button type="button" onClick="{{prevZone}}" aria-label="Previous zone" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #2A313B; color: #F2F4F7"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 5px" aria-hidden="true">
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="10"><span style="{{d.style}}"></span></sc-for>
+</div>
+<span style="{{statusStyle}}">{{statusText}}</span>
+</div>
+<button type="button" onClick="{{nextZone}}" aria-label="Next zone" style="width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #2A313B; color: #F2F4F7"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startZone":{"editor":"int","min":0,"max":9,"default":0},"embedded":{"editor":null},"onClose":{"editor":null},"$preview":{"width":480,"height":480}}'>
+
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+const ZONES = [
+{ name: 'Living Room', slot: '03', room: 24.5, t: 23, m: 'Cool', f: 'Auto' },
+{ name: 'Master Bedroom', slot: '04', room: 21.0, t: 22, m: 'Off', f: 'Auto', last: 'Heat' },
+{ name: 'Kitchen', slot: '05', room: 25.0, t: 24, m: 'Cool', f: 'Med' },
+{ name: 'Kids Room', slot: '06', room: 23.5, t: 24, m: 'Auto', f: 'Low' },
+{ name: 'Office', slot: '07', room: 26.0, t: 23, m: 'Cool', f: 'Auto', offline: '12 min ago' },
+{ name: 'Guest Room', slot: '08', room: 22.0, t: 22, m: 'Off', f: 'Auto' },
+{ name: 'Dining', slot: '09', room: 24.0, t: 23, m: 'Cool', f: 'Auto' },
+{ name: 'Safe Room', slot: '10', room: 23.0, t: 24, m: 'Dry', f: 'Low' },
+{ name: 'Hallway', slot: '12', room: 24.5, t: 25, m: 'Fan', f: 'High' },
+{ name: 'Basement', slot: '13', room: 19.5, t: 22, m: 'Heat', f: 'Auto' }
+];
+this.Z = ZONES;
+const start = Math.max(0, Math.min(9, props.startZone ?? 0));
+this.state = {
+idx: start,
+z: ZONES.map((d) => ({ cT: d.t, rT: null, cM: d.m, rM: null, cF: d.f, rF: null, last: d.last || (d.m === 'Off' ? 'Cool' : d.m) }))
+};
+this.timers = {};
+this.sx = null;
+}
+componentWillUnmount() {
+Object.values(this.timers).forEach((t) => clearTimeout(t));
+}
+go(step) {
+this.setState({ idx: (this.state.idx + step + 10) % 10 });
+}
+send(field, value) {
+const i = this.state.idx;
+const z = this.state.z.slice();
+z[i] = { ...z[i], ['r' + field]: value };
+this.setState({ z });
+const key = i + field;
+clearTimeout(this.timers[key]);
+this.timers[key] = setTimeout(() => {
+const zz = this.state.z.slice();
+const cur = { ...zz[i] };
+cur['c' + field] = cur['r' + field];
+if (field === 'M' && cur.rM !== 'Off') cur.last = cur.rM;
+cur['r' + field] = null;
+zz[i] = cur;
+this.setState({ z: zz });
+}, 1600);
+}
+renderVals() {
+const i = this.state.idx;
+const ZONES = this.Z;
+const d = ZONES[i];
+const s = this.state.z[i];
+const off = !!d.offline;
+const MC = { Off: '#A7B0BC', Auto: '#C3B4FF', Cool: '#7DBEFF', Heat: '#FFA766', Fan: '#D3DAE2', Dry: '#7FDCD1' };
+const card = 'background:rgba(12,15,20,0.78);';
+const seg = 'height:56px;border-radius:12px;font-size:13px;font-weight:600;box-sizing:border-box;';
+const idle = card + 'border:1px solid #2A313B;color:#D3DAE2;';
+const pend = 'background:rgba(24,19,9,0.88);border:1.5px dashed #FFC266;color:#FFC266;';
+const dim = off ? 'opacity:0.4;' : '';
+const tShown = s.rT ?? s.cT;
+const pending = !off && (s.rT != null || s.rM != null || s.rF != null);
+const isOff = s.cM === 'Off';
+const modes = ['Off', 'Auto', 'Cool', 'Heat', 'Fan', 'Dry'].map((m) => ({
+label: m,
+pressed: m === s.cM ? 'true' : 'false',
+style: seg + dim + (m === s.rM ? pend : m === s.cM ? 'background:' + MC[m] + ';border:1px solid ' + MC[m] + ';color:#0A0D12;' : idle),
+pick: () => this.send('M', m)
+}));
+const fans = ['Auto', 'Low', 'Med', 'High'].map((f) => ({
+label: f,
+pressed: f === s.cF ? 'true' : 'false',
+style: 'height:48px;border-radius:12px;font-size:13px;font-weight:600;box-sizing:border-box;' + dim + (f === s.rF ? pend : f === s.cF ? 'background:#E8EEF6;border:1px solid #E8EEF6;color:#0A0D12;' : idle),
+pick: () => this.send('F', f)
+}));
+const dots = ZONES.map((zz, k) => ({
+style: 'height:6px;border-radius:3px;' + (k === i ? 'width:18px;background:#F2F4F7;' : 'width:6px;background:' + (zz.offline ? '#FF8A8A' : '#5C6672') + ';')
+}));
+const what = s.rT != null ? s.rT + '°' : s.rM != null ? s.rM : 'fan ' + s.rF;
+const embedded = !!this.props.embedded;
+return {
+modes, fans, dots, embedded, notEmbedded: !embedded, offline: off,
+name: d.name, num: i + 1, slot: d.slot,
+roomLabel: off ? 'Room · last known' : 'Room',
+room: d.room.toFixed(1) + '°',
+roomStyle: 'font-size:72px;font-weight:600;letter-spacing:-0.03em;line-height:1;color:' + (off ? '#6E7682' : '#F2F4F7') + ';',
+activity: off ? 'Offline' : isOff ? 'Unit off' : s.cM === 'Fan' ? 'Fan only' : s.cM === 'Dry' ? 'Drying' : s.cM === 'Auto' ? 'Auto · holding ' + s.cT + '°' : s.cM + 'ing to ' + s.cT + '°',
+activityStyle: 'font-size:14px;font-weight:600;color:' + (off ? '#FF8A8A' : MC[s.cM]) + ';',
+targetShown: off ? '—' : tShown + '°',
+targetStyle: 'font-size:44px;font-weight:600;letter-spacing:-0.02em;color:' + (off ? '#6E7682' : s.rT != null ? '#FFC266' : '#F2F4F7') + ';',
+targetNote: off ? 'Controls paused' : s.rT != null ? 'Sending… · confirmed ' + s.cT + '°' : 'Confirmed by CCM',
+targetNoteStyle: 'font-size:12px;font-weight:600;text-align:center;color:' + (s.rT != null && !off ? '#FFC266' : '#B4BCC8') + ';',
+targetCardStyle: 'width:236px;box-sizing:border-box;padding:12px;border-radius:16px;display:flex;flex-direction:column;justify-content:space-between;' + (s.rT != null && !off ? 'background:rgba(24,19,9,0.88);border:1.5px solid #6A4A12;' : card + 'border:1px solid #2A313B;'),
+stepStyle: 'width:56px;height:56px;border-radius:14px;background:rgba(26,32,40,0.9);border:1px solid #333C48;color:#F2F4F7;display:flex;align-items:center;justify-content:center;' + dim,
+powerLabel: off ? 'Offline' : isOff ? 'Off' : 'On',
+powerAria: isOff ? 'Turn zone on' : 'Turn zone off',
+powerStyle: 'height:48px;flex:none;padding:0 14px;display:flex;align-items:center;gap:6px;border-radius:14px;font-size:14px;font-weight:700;box-sizing:border-box;' + (off ? 'background:rgba(58,20,20,0.9);border:1px solid #6B2A2A;color:#FF8A8A;' : isOff ? card + 'border:1px solid #2A313B;color:#B4BCC8;' : 'background:rgba(15,42,28,0.9);border:1px solid #2C6B47;color:#7BE0A3;'),
+togglePower: () => this.send('M', isOff ? s.last : 'Off'),
+up: () => this.send('T', Math.min(30, tShown + 1)),
+down: () => this.send('T', Math.max(16, tShown - 1)),
+statusText: off ? 'No CCM reply · last seen ' + d.offline : pending ? 'Sending ' + what + ' to CCM…' : 'Swipe for next zone · confirmed 8 s ago',
+statusStyle: 'font-size:12px;font-weight:600;white-space:nowrap;color:' + (off ? '#FF8A8A' : pending ? '#FFC266' : '#B4BCC8') + ';',
+prevZone: () => this.go(-1),
+nextZone: () => this.go(1),
+close: () => { if (this.props.onClose) this.props.onClose(this.state.idx); },
+pd: (e) => { this.sx = e.clientX; this.sy = e.clientY; },
+pc: () => { this.sx = null; },
+pu: (e) => {
+if (this.sx == null) return;
+const dx = e.clientX - this.sx, dy = e.clientY - this.sy;
+this.sx = null;
+if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) this.go(dx < 0 ? 1 : -1);
+}
+};
+}
+}
+</script>
+</body>
+</html>

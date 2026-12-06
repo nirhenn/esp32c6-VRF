@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HVAC link and zones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; background: #000000; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Back to home" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">HVAC &amp; Zones</h1>
+</div>
+<button type="button" style="height: 48px; padding: 0 16px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 14px; font-weight: 600">{{rescan}}</button>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: #12161B; border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 15px; font-weight: 700">{{bName}}</span>
+<span style="font-size: 12px; color: #98A2B3">{{bLine}}</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">12</span><span style="font-size: 12px; color: #98A2B3">Detected</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">11</span><span style="font-size: 12px; color: #98A2B3">Online</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700">{{enabled}}/10</span><span style="font-size: 12px; color: #98A2B3">Enabled</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0C0F13; border: 1px solid #1E242C; border-radius: 12px"><span style="font-size: 20px; font-weight: 700; color: #FF8A8A">1</span><span style="font-size: 12px; color: #98A2B3">Missing</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{units}}" as="u" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 6px 0 12px; background: #12161B; border: 1px solid #232A33; border-radius: 12px">
+<span style="width: 24px; font-size: 13px; font-weight: 600; color: #98A2B3">{{u.slot}}</span>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0">
+<span style="font-size: 14px; font-weight: 600">{{u.name}}</span>
+<span style="{{u.subStyle}}">{{u.sub}}</span>
+</div>
+<button type="button" role="switch" aria-checked="{{u.checked}}" aria-label="{{u.aria}}" onClick="{{u.toggle}}" style="width: 64px; height: 48px; background: transparent; border: 0; display: flex; align-items: center; justify-content: center"><span style="{{u.track}}"><span style="{{u.knob}}"></span></span></button>
+</div>
+</sc-for>
+</div>
+
+<span style="{{msgStyle}}">{{msg}}</span>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["CCM-15 (local)","Electra Cloud"],"default":"CCM-15 (local)"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { on: { a: true, b: true, c: false }, blocked: false };
+}
+renderVals() {
+const local = (this.props.backend ?? 'CCM-15 (local)') !== 'Electra Cloud';
+const on = this.state.on;
+const enabled = 8 + (on.a ? 1 : 0) + (on.b ? 1 : 0) + (on.c ? 1 : 0);
+const U = [
+{ k: 'a', slot: '03', name: 'Living Room', sub: '24.5° · Cool · online', tone: '#98A2B3' },
+{ k: 'b', slot: '07', name: 'Office', sub: 'Missing · last seen 12 min ago', tone: '#FF8A8A' },
+{ k: 'c', slot: '11', name: 'AC 11', sub: 'New unit · review before enabling', tone: '#FFC266' }
+];
+const units = U.map((u) => {
+const v = on[u.k];
+return {
+slot: u.slot, name: u.name, sub: u.sub,
+subStyle: 'font-size:12px;color:' + u.tone + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
+checked: v ? 'true' : 'false',
+aria: (v ? 'Disable ' : 'Enable ') + u.name,
+track: 'width:52px;height:30px;border-radius:999px;display:flex;align-items:center;padding:3px;box-sizing:border-box;' + (v ? 'background:#7BE0A3;justify-content:flex-end;' : 'background:#2A323D;justify-content:flex-start;'),
+knob: 'width:24px;height:24px;border-radius:50%;background:' + (v ? '#0A0D12' : '#98A2B3') + ';',
+toggle: () => {
+if (!v && enabled >= 10) { this.setState({ blocked: true }); return; }
+this.setState({ on: { ...on, [u.k]: !v }, blocked: false });
+}
+};
+});
+return {
+units, enabled,
+rescan: local ? 'Rescan 64' : 'Refresh',
+bName: local ? 'CCM-15 · local HTTP' : 'Electra Smart · cloud',
+bLine: local ? '192.168.68.20 · polled 3 s ago · works offline' : 'Needs internet · cloud OK ≠ unit applied',
+msg: this.state.blocked ? 'Limit is 10 enabled zones — disable one first.' : 'Enabling or removing a zone may need Zigbee re-pairing.',
+msgStyle: 'font-size:12px;font-weight:600;color:' + (this.state.blocked ? '#FFC266' : '#98A2B3') + ';'
+};
+}
+}
+</script>
+</body>
+</html>

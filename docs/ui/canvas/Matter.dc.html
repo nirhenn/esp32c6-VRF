@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Matter commissioning</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; background: #000000; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Back to home" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #12161B; border: 1px solid #232A33; box-sizing: border-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">Add to Apple Home</h1>
+<span style="font-size: 12px; color: #98A2B3">Matter · 10 bridged thermostats</span>
+</div>
+</div>
+</div>
+
+<div style="display: flex; gap: 16px">
+<div style="width: 188px; display: flex; flex-direction: column; gap: 10px; align-items: center">
+<div role="img" aria-label="Matter setup QR code" style="width: 188px; height: 188px; box-sizing: border-box; border-radius: 16px; background: #E8EEF6; color: #0A0D12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; text-align: center; padding: 16px">
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em">[QR CODE]</span>
+<span style="font-weight: 500; color: #3A424D">Rendered from the onboarding payload</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+<span style="font-size: 12px; color: #98A2B3">Manual code</span>
+<span style="font-size: 15px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap">[XXXX-XXX-XXXX]</span>
+</div>
+</div>
+
+<ol style="flex: 1 1 auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+<li style="display: flex; align-items: center; gap: 10px; height: 40px; font-size: 14px; color: #98A2B3"><span style="width: 24px; height: 24px; border-radius: 50%; background: #0F2A1C; color: #7BE0A3; display: flex; align-items: center; justify-content: center; flex: none"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>BLE advertising</li>
+<li style="display: flex; align-items: center; gap: 10px; height: 40px; font-size: 14px; color: #98A2B3"><span style="width: 24px; height: 24px; border-radius: 50%; background: #0F2A1C; color: #7BE0A3; display: flex; align-items: center; justify-content: center; flex: none"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>iPhone connected</li>
+<li style="display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px; margin: 0 -10px; font-size: 14px; font-weight: 600; color: #F2F4F7; background: #0B1726; border: 1.5px solid #1F4A7A; border-radius: 12px"><span style="width: 20px; height: 20px; border-radius: 50%; border: 3px solid #1F4A7A; border-top-color: #7DB8FF; box-sizing: border-box; flex: none" aria-hidden="true"></span>Setting Wi-Fi…</li>
+<li style="display: flex; align-items: center; gap: 10px; height: 40px; font-size: 14px; color: #98A2B3"><span style="width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #3A424D; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; box-sizing: border-box; flex: none">4</span>Fabric added</li>
+<li style="display: flex; align-items: center; gap: 10px; height: 40px; font-size: 14px; color: #98A2B3"><span style="width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #3A424D; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; box-sizing: border-box; flex: none">5</span>Operational</li>
+</ol>
+</div>
+
+<span style="font-size: 12px; color: #98A2B3; margin-top: auto">The code hides once commissioning completes. Zigbee pairing is separate.</span>
+
+<div style="display: flex; gap: 10px">
+<button type="button" style="flex: 1 1 0; height: 52px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 15px; font-weight: 600">Cancel</button>
+<button type="button" style="flex: 1 1 0; height: 52px; border-radius: 14px; background: #12161B; border: 1px solid #232A33; color: #F2F4F7; font-size: 15px; font-weight: 600">Help</button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

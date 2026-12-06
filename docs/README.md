@@ -20,8 +20,10 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   registry, stable identity, confirmed/requested state, fair command routing,
   encrypted persistence, simulations, and exit criteria.
 - [Phase 4 CCM mock-integration plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md) —
-  bounded status parsing, inventory stabilization, explicit discovery,
-  serialized mock transport, fault injection, and evidence gates.
+  dual-dialect parsing and detection, simulator, bounded discovery, serialized
+  worker, fault injection, and evidence gates.
+- [CCM15 protocol provenance](CCM15_PROTOCOL_PROVENANCE.md) — pinned upstream
+  behavioral reference, dialect boundary, and physical-validation limits.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
   compile-time alternative Electra Cloud HVAC backend, including provisioning,
   security, state confirmation, delivery phases, and acceptance gates.
@@ -32,6 +34,10 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   verification, pull-request, review, and merge process.
 - [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,
   status, diagnostics, and recovery interaction design.
+- [UI/UX design guide](UI_UX_DESIGN_GUIDE.md) — proposed implementation guide:
+  design principles, visual tokens, interaction model, per-screen
+  specifications, display power states, LVGL mapping, review checklist, and
+  open specification deltas, with [wireframes](ui/README.md).
 - [Recovery and rollback](RECOVERY_AND_ROLLBACK.md) — verified image
   checksums and guarded restoration procedure.
 - [Security hardening TODO](SECURITY_HARDENING_TODO.md) — deferred production
