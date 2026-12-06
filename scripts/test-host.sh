@@ -4,6 +4,7 @@ set -eu
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR="$PROJECT_ROOT/build/host-tests"
 TEST_BINARY="$BUILD_DIR/test_simulated_zones"
+ZONE_TYPES_BINARY="$BUILD_DIR/test_zone_types"
 
 mkdir -p "$BUILD_DIR"
 
@@ -14,5 +15,13 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$TEST_BINARY"
 
 "$TEST_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    -o "$ZONE_TYPES_BINARY"
+
+"$ZONE_TYPES_BINARY"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"
