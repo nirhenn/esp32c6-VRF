@@ -19,6 +19,9 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
 - [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_CORE_PLAN.md) — bounded
   registry, stable identity, confirmed/requested state, fair command routing,
   encrypted persistence, simulations, and exit criteria.
+- [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
+  compile-time alternative Electra Cloud HVAC backend, including provisioning,
+  security, state confirmation, delivery phases, and acceptance gates.
 - [Tuya Zigbee product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md) — Tuya portal
   settings, the canonical 60-DP model, gateway conversion strategy, pairing,
   authorization, panel operation, and release gates.

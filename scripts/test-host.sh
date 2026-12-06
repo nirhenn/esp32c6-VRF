@@ -4,6 +4,11 @@ set -eu
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR="$PROJECT_ROOT/build/host-tests"
 TEST_BINARY="$BUILD_DIR/test_simulated_zones"
+ZONE_TYPES_BINARY="$BUILD_DIR/test_zone_types"
+ZONE_REGISTRY_BINARY="$BUILD_DIR/test_zone_registry"
+COMMAND_QUEUE_BINARY="$BUILD_DIR/test_hvac_command_queue"
+PERSISTENCE_BINARY="$BUILD_DIR/test_zone_persistence"
+SCENARIOS_BINARY="$BUILD_DIR/test_zone_scenarios"
 
 mkdir -p "$BUILD_DIR"
 
@@ -14,5 +19,52 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$TEST_BINARY"
 
 "$TEST_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    -o "$ZONE_TYPES_BINARY"
+
+"$ZONE_TYPES_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    -o "$ZONE_REGISTRY_BINARY"
+
+"$ZONE_REGISTRY_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_hvac_command_queue.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/hvac_command_queue.cpp" \
+    -o "$COMMAND_QUEUE_BINARY"
+
+"$COMMAND_QUEUE_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_persistence.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_persistence.cpp" \
+    -o "$PERSISTENCE_BINARY"
+
+"$PERSISTENCE_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_zone_scenarios.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/hvac_command_queue.cpp" \
+    -o "$SCENARIOS_BINARY"
+
+"$SCENARIOS_BINARY"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"

@@ -85,7 +85,10 @@ Recorded evidence:
 
 ## Phase 2 — independent protocol probes
 
-Status: **acceptance passed on exact hardware; awaiting PR review and merge**
+Status: **complete** — PR `#5` was squash-merged as
+`01b1efbdd3675ba193fd10d2df19b1dc6bb9b212` after exact-hardware acceptance,
+final review, passing CI, and the repository owner's documented
+single-engineer approval exception.
 
 1. Pair a minimal multi-endpoint thermostat ZED with the exact Zemismart M6.
 2. Record interview data, clusters, endpoint presentation, writes, and reports.
@@ -207,6 +210,10 @@ Current implementation evidence:
 
 Detailed execution contract: [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).
 
+Status: **implementation and verification complete; review pending** on
+`phase/3-zone-state-core`, tracked by umbrella issue `#8` and focused issues
+`#9`–`#12`.
+
 1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
 2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
    and protocol endpoint/accessory assignments in encrypted NVS.
@@ -216,6 +223,15 @@ Detailed execution contract: [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_C
 
 Gate: host tests prove identity stability, fair routing, offline retention,
 capacity enforcement, and requested/confirmed separation.
+
+Verification on 2026-12-06 passed the complete host scenario matrix,
+repository preflight, shell checks, profile composition, and all three
+firmware profile builds. The Matter, HAP, and probe applications use
+2,436,384, 1,722,176, and 1,720,320 bytes respectively, leaving 54%, 67%, and
+67% of their 5 MiB OTA slots. Detailed hashes and static D/IRAM margins are
+recorded in the Phase 3 plan. No board flash or device-state operation was
+performed. Code/security review and PR approval remain before the exit gate is
+complete.
 
 ## Phase 4 — CCM discovery and mock integration
 
