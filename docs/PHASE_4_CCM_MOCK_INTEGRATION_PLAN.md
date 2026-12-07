@@ -146,3 +146,38 @@ there is no overlap, leak, unsafe parsing, wrong-zone routing, unbounded
 allocation, or optimistic confirmation; all documented fault scenarios pass;
 all profiles retain acceptable resource margin; code/security review has no
 open finding; CI is green; and the reviewed PR is merged.
+
+## 7. Verification record
+
+Software verification completed on 2026-12-07 for clean commit `ce5253b`:
+
+- the complete host suite, loopback HTTP simulator suite, repository preflight,
+  shell syntax checks, and profile-composition checks passed;
+- focused AddressSanitizer and UndefinedBehaviorSanitizer runs passed for the
+  parser, inventory, worker, discovery, and sustained worker paths;
+- deterministic inventory scenarios cover 0, 1, 6, 8, 9, and 64 units,
+  capacity overflow, sparse high slots, missing units, and inconsistent reads;
+- malformed, truncated, oversized, duplicate, invalid-record, timeout,
+  disconnect/reconnect, ambiguous, stale, accepted-without-state,
+  delayed-readback, wrong-password, wrong-zone, and restart paths passed;
+- the sustained worker gate completed 247 serialized writes across six zones,
+  including same-zone coalescing, a replacement submitted while its earlier
+  command was in flight, round-robin fairness, and a forced read disconnect and
+  retry. Maximum observed mock transport concurrency remained one;
+- final review found no unresolved code or security issue in the Phase 4
+  software boundary.
+
+Clean ESP-IDF 5.5.6 profile artifacts were:
+
+| Profile | Bytes | OTA free | SHA-256 |
+| --- | ---: | ---: | --- |
+| `zigbee-matter` | 2,436,384 (`0x252d20`) | 54% | `aa23188e2cb40356cb85ee4fd096cd136371fcdc1200446d0f56163e6afc4416` |
+| `zigbee-hap` | 1,722,176 (`0x1a4740`) | 67% | `6c4ce20b604d588e36862a81c640cbe0287c89b9bbb660f2b065eb0c616d34a4` |
+| `zigbee-probe` | 1,720,320 (`0x1a4000`) | 67% | `1cd9f4d89c1891febe6fddfe4fff00cb17853c176b653ffad6a7751c7fb60de0` |
+
+These results validate the bounded software model and simulator only. They do
+not validate a physical ELVCCI-015/Midea controller, electrical integration,
+empty-slot sentinels, record nibbles, mode/fan mappings, command encoding,
+authentication, advertisements, or production timing. Those remain Phase 7
+hardware gates. No firmware flash, NVS erase, commissioning reset, eFuse
+write, or live CCM control was performed for Phase 4.

@@ -239,8 +239,9 @@ merge.
 Detailed execution contract:
 [Phase 4 CCM mock-integration plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md).
 
-Status: **active** on `phase/4-ccm-mock-integration`, tracked by umbrella issue
-`#14` and focused issues `#15`–`#18`.
+Status: **software gates passed; pending PR merge** on
+`phase/4-ccm-mock-integration`, tracked by umbrella issue `#14` and focused
+issues `#15`–`#18`.
 
 1. Implement explicit, rate-limited local-subnet discovery plus manual fallback.
 2. Implement bounded `/status.xml` parsing and read-only auto-detection for
