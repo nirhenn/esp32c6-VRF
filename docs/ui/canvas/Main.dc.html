@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home — system status</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.wp{background-color:#000;background-image:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.78)),url(./wallpaper-sunset.jpg);background-size:cover;background-position:center}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="wp" style="width: 480px; height: 480px; box-sizing: border-box; padding: 16px; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 40px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">VRF Bridge</h1>
+<span style="font-size: 12px; color: #98A2B3">{{ecoName}} build · {{backendShort}}</span>
+</div>
+<span style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em">14:38</span>
+</div>
+
+<a href="Zones.dc.html" aria-label="Open zones dashboard" style="display: flex; flex-direction: column; gap: 10px; height: 88px; box-sizing: border-box; padding: 12px 14px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 22px; font-weight: 700">9 of 10</span>
+<span style="font-size: 14px; color: #98A2B3">zones online</span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600">
+<span style="color: #FFC266">1 sending</span>
+<span style="color: #FF8A8A">1 offline</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px" aria-hidden="true">
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="10">
+<span style="{{z.chip}}">{{z.n}}</span>
+</sc-for>
+</div>
+</a>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+
+<a href="WiFi.dc.html" style="display: flex; flex-direction: column; justify-content: space-between; height: 104px; box-sizing: border-box; padding: 12px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C9D1DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.3a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/></svg>Wi-Fi</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">HomeNet · 2.4 GHz</span>
+<span style="font-size: 12px; color: #98A2B3">−58 dBm · 192.168.68.41</span>
+</div>
+</a>
+
+<a href="Hvac.dc.html" style="display: flex; flex-direction: column; justify-content: space-between; height: 104px; box-sizing: border-box; padding: 12px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C9D1DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg>HVAC</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">{{backendName}}</span>
+<span style="font-size: 12px; color: #98A2B3">{{backendDetail}}</span>
+</div>
+</a>
+
+<a href="Zigbee.dc.html" style="display: flex; flex-direction: column; justify-content: space-between; height: 104px; box-sizing: border-box; padding: 12px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C9D1DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8"/></svg>Zigbee</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">Zemismart M6 hub</span>
+<span style="font-size: 12px; color: #98A2B3">10 endpoints · channel 15</span>
+</div>
+</a>
+
+<a href="Matter.dc.html" style="display: flex; flex-direction: column; justify-content: space-between; height: 104px; box-sizing: border-box; padding: 12px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; border-radius: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C9D1DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>{{ecoName}}</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #0F2A1C; color: #7BE0A3; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7BE0A3"></span>Ready</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">{{ecoLine1}}</span>
+<span style="font-size: 12px; color: #98A2B3">{{ecoLine2}}</span>
+</div>
+</a>
+
+</div>
+
+<div style="display: flex; gap: 10px; margin-top: auto">
+<a href="Zones.dc.html" style="flex: 1 1 auto; height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; background: #E8EEF6; color: #0A0D12; font-size: 16px; font-weight: 700">Open zones<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+<a href="Setup.dc.html" style="width: 136px; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 16px; background: rgba(12, 15, 20, 0.78); border: 1px solid #232A33; box-sizing: border-box">
+<span style="display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Setup</span>
+<span style="font-size: 12px; color: #98A2B3">Hold 2 s</span>
+</a>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"backend":{"editor":"enum","options":["CCM-15 (local)","Electra Cloud"],"default":"CCM-15 (local)"},"ecosystem":{"editor":"enum","options":["Matter","HomeKit"],"default":"Matter"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+renderVals() {
+const local = (this.props.backend ?? 'CCM-15 (local)') !== 'Electra Cloud';
+const matter = (this.props.ecosystem ?? 'Matter') !== 'HomeKit';
+const base = 'display:flex;align-items:center;justify-content:center;height:28px;border-radius:8px;font-size:12px;font-weight:700;';
+const st = ['ok','ok','send','ok','off','ok','ok','ok','ok','ok'];
+const zones = st.map((s, i) => ({
+n: i + 1,
+chip: base + (s === 'ok' ? 'background:#1A2E24;color:#7BE0A3;' : s === 'send' ? 'background:#3A2A0C;color:#FFC266;' : 'background:transparent;color:#FF8A8A;border:1.5px dashed #FF8A8A;box-sizing:border-box;')
+}));
+return {
+zones,
+backendShort: local ? 'CCM-15 local' : 'Electra Cloud',
+backendName: local ? 'CCM-15 · local' : 'Electra Smart · cloud',
+backendDetail: local ? '10 of 12 units enabled' : 'Internet · synced 6 s ago',
+ecoName: matter ? 'Matter' : 'HomeKit',
+ecoLine1: matter ? 'Apple Home' : 'HomeKit (dev)',
+ecoLine2: matter ? '1 fabric · operational' : 'Paired · uncertified'
+};
+}
+}
+</script>
+</body>
+</html>

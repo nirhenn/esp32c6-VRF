@@ -65,7 +65,16 @@ backlog issue `#4`.
 
 ## Phase 3 branch
 
-Phase 3 is developed on `phase/3-zone-state-core` from merged `main`. Umbrella
-issue `#8` governs focused issues `#9`–`#12`. The detailed fixed-capacity,
-persistence, simulation, verification, and commit contract is recorded in
+Phase 3 was developed on `phase/3-zone-state-core`. PR `#13` was merged as
+`d096ff3` after all software gates and the repository owner's documented
+single-engineer approval exception. Issues `#8`–`#12` are closed. The detailed
+contract and evidence are recorded in
 [the Phase 3 plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).
+
+## Phase 4 branch
+
+Phase 4 is developed on `phase/4-ccm-mock-integration` from merged `main`.
+Umbrella issue `#14` governs worker issue `#15`, parser issue `#16`, discovery
+issue `#17`, and verification issue `#18`. The mock-only boundary, evidence
+gates, fixed bounds, delivery slices, and exit criteria are recorded in
+[the Phase 4 plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md).

@@ -210,9 +210,10 @@ Current implementation evidence:
 
 Detailed execution contract: [Phase 3 zone-state-core plan](PHASE_3_ZONE_STATE_CORE_PLAN.md).
 
-Status: **implementation and verification complete; review pending** on
-`phase/3-zone-state-core`, tracked by umbrella issue `#8` and focused issues
-`#9`–`#12`.
+Status: **complete (2026-12-06)** — PR `#13` was merged as `d096ff3` after
+passing host, repository, profile-composition, sanitizer, all-profile build,
+code/security review, CI, and the repository owner's documented single-engineer
+approval exception. Issues `#8`–`#12` are closed.
 
 1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
 2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
@@ -230,22 +231,40 @@ firmware profile builds. The Matter, HAP, and probe applications use
 2,436,384, 1,722,176, and 1,720,320 bytes respectively, leaving 54%, 67%, and
 67% of their 5 MiB OTA slots. Detailed hashes and static D/IRAM margins are
 recorded in the Phase 3 plan. No board flash or device-state operation was
-performed. Code/security review and PR approval remain before the exit gate is
-complete.
+performed. Review findings were resolved with regression coverage before
+merge.
 
 ## Phase 4 — CCM discovery and mock integration
 
+Detailed execution contract:
+[Phase 4 CCM mock-integration plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md).
+
+Status: **software gates passed; pending PR merge** on
+`phase/4-ccm-mock-integration`, tracked by umbrella issue `#14` and focused
+issues `#15`–`#18`.
+
 1. Implement explicit, rate-limited local-subnet discovery plus manual fallback.
-2. Implement bounded `/status.xml` parsing for `p00` through `p63`.
+2. Implement bounded `/status.xml` parsing and read-only auto-detection for
+   both the legacy `p00`–`p63` dialect and the pinned Midea CCM15 `a0`–`a63`
+   dialect. Reject ambiguous or changed dialects.
 3. Require two consistent reads before adding a new unit.
 4. Implement the single serialized CCM worker and separate read/write mappings.
 5. Exercise malformed XML, oversize/truncated data, delay, disconnect, bad
    enums, missing units, ambiguous completion, and reconnect behavior.
+6. Provide a deterministic Python CCM simulator for both dialects, including
+   sparse slots, complete-state writes, delayed readback, authentication
+   failure, malformed responses, disconnects, and controller restart.
 
 Gate: repeatable mock read/control/confirm cycles have no overlap, leak, unsafe
 parsing, wrong-zone routing, or unbounded allocation.
 
 ## Phase 5 — production UI and setup
+
+Design inputs are the authoritative [UI/UX design](UI_UX_DESIGN.md) and the
+proposed [UI/UX implementation guide](UI_UX_DESIGN_GUIDE.md), including its
+versioned wireframes and LVGL mapping. Section 14 of the guide is a required
+design gate: unresolved proposals do not override the DDD or the eight-zone
+product limit.
 
 1. Implement the profile-aware onboarding flows and Setup Hub.
 2. Implement controller discovery, zone review, names, rooms, eight-zone
@@ -254,8 +273,9 @@ parsing, wrong-zone routing, or unbounded allocation.
    states, pairing screens, diagnostics, and AMOLED glance mode.
 4. Connect UI actions only through typed queues and update only changed widgets.
 
-Gate: every acceptance task in `UI_UX_DESIGN.md` passes with simulated faults,
-without blocking LVGL or exhausting heap.
+Gate: every acceptance task in `UI_UX_DESIGN.md` and the accepted items in the
+guide's review checklist pass with simulated faults, without blocking LVGL or
+exhausting heap. Wireframes are regenerated after every accepted design delta.
 
 ## Phase 6 — Zigbee and native ecosystem integration
 

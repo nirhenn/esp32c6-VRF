@@ -10,6 +10,8 @@
 /.credentials/
 /.secrets/
 /.venv/
+__pycache__/
+*.py[cod]
 /.toolchains/
 /.espressif/
 .DS_Store

@@ -9,6 +9,12 @@ ZONE_REGISTRY_BINARY="$BUILD_DIR/test_zone_registry"
 COMMAND_QUEUE_BINARY="$BUILD_DIR/test_hvac_command_queue"
 PERSISTENCE_BINARY="$BUILD_DIR/test_zone_persistence"
 SCENARIOS_BINARY="$BUILD_DIR/test_zone_scenarios"
+CCM_STATUS_PARSER_BINARY="$BUILD_DIR/test_ccm15_status_parser"
+CCM_INVENTORY_BINARY="$BUILD_DIR/test_ccm15_inventory"
+CCM_WORKER_BINARY="$BUILD_DIR/test_ccm15_worker"
+CCM_SUSTAINED_BINARY="$BUILD_DIR/test_ccm15_sustained"
+CCM_DIALECT_BINARY="$BUILD_DIR/test_ccm15_dialect"
+CCM_DISCOVERY_BINARY="$BUILD_DIR/test_ccm15_discovery"
 
 mkdir -p "$BUILD_DIR"
 
@@ -66,5 +72,70 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$SCENARIOS_BINARY"
 
 "$SCENARIOS_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    -o "$CCM_STATUS_PARSER_BINARY"
+
+"$CCM_STATUS_PARSER_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_dialect.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
+    -o "$CCM_DIALECT_BINARY"
+
+"$CCM_DIALECT_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_discovery.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/discovery.cpp" \
+    -o "$CCM_DISCOVERY_BINARY"
+
+"$CCM_DISCOVERY_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_inventory.cpp" \
+    "$PROJECT_ROOT/components/ccm15/inventory_reconciler.cpp" \
+    -o "$CCM_INVENTORY_BINARY"
+
+"$CCM_INVENTORY_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_worker.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/worker.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/hvac_command_queue.cpp" \
+    -o "$CCM_WORKER_BINARY"
+
+"$CCM_WORKER_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ccm15/include" \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_ccm15_sustained.cpp" \
+    "$PROJECT_ROOT/components/ccm15/status_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/dialect_parser.cpp" \
+    "$PROJECT_ROOT/components/ccm15/worker.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_registry.cpp" \
+    "$PROJECT_ROOT/components/zone_core/hvac_command_queue.cpp" \
+    -o "$CCM_SUSTAINED_BINARY"
+
+"$CCM_SUSTAINED_BINARY"
+"$PROJECT_ROOT/scripts/test-ccm15-simulator.sh"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"

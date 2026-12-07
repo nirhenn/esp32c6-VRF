@@ -1,7 +1,6 @@
 # Phase 3 — bounded multi-zone state core plan
 
-Status: **implementation and verification complete; review pending** on
-`phase/3-zone-state-core`
+Status: **complete (2026-12-06)** — PR `#13` merged as `d096ff3`
 
 Tracking: umbrella issue `#8`; command scheduler `#9`; deterministic
 simulation/resource verification `#10`; zone registry/snapshots `#11`; and
