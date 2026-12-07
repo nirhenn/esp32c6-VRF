@@ -73,8 +73,16 @@ contract and evidence are recorded in
 
 ## Phase 4 branch
 
-Phase 4 is developed on `phase/4-ccm-mock-integration` from merged `main`.
+Phase 4 was developed on `phase/4-ccm-mock-integration` from merged `main`.
 Umbrella issue `#14` governs worker issue `#15`, parser issue `#16`, discovery
 issue `#17`, and verification issue `#18`. The mock-only boundary, evidence
 gates, fixed bounds, delivery slices, and exit criteria are recorded in
 [the Phase 4 plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md).
+
+## Phase 5 branch
+
+Phase 5 is developed on `phase/5-production-ui` from merged `main`. Its bounded
+UI model, typed action boundary, screen/setup slices, hardware gates, and exit
+criteria are recorded in
+[the Phase 5 plan](PHASE_5_PRODUCTION_UI_PLAN.md). Umbrella issue `#22` tracks
+focused issues `#23`–`#29`.

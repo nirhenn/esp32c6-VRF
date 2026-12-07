@@ -22,7 +22,8 @@ The normal home is a paged zone dashboard. Tapping a zone opens its thermostat
 detail. Visible Back, Previous, and Next controls provide all primary
 navigation; swipe may supplement but never replace them.
 
-The Setup Hub is entered by pressing the dashboard status area for two seconds.
+The Setup Hub is entered by holding the visible `Setup · Hold 2 s` dashboard
+control for two seconds.
 It contains Network, CCM & Zones, Zigbee, Matter or HomeKit, Display, Device,
 Diagnostics, and Recovery cards. Each card shows `Not configured`,
 `Connecting`, `Ready`, `Attention`, or `Offline`, the last successful event,
@@ -180,15 +181,20 @@ Wi-Fi, CCM, or Zigbee unless full reset is chosen.
 ## 8. AMOLED idle and accessibility
 
 After 30 seconds without input, dim to approximately 10–15% and show a glance
-view. It displays the favorite zone's room/target/mode plus aggregate offline
-or fault count. The favorite is user-selectable. Static elements shift a few
-pixels periodically. Backgrounds are predominantly black and large persistent
-white areas are avoided.
+view. After 60 seconds, turn the display off when target-hardware validation
+proves the CST92xx remains powered and reliably wakes it; otherwise remain in
+Dim as the safe fallback. The glance displays the favorite zone's
+room/target/mode plus aggregate offline or fault count. The favorite is
+user-selectable. Static elements shift a few pixels periodically. Backgrounds
+are predominantly black and large persistent white areas are avoided.
 
 The first touch wakes the panel and is consumed, so it cannot activate a hidden
-control. Brightness and idle timeout are configurable. Default behavior remains
-dim rather than fully off. Motion is brief and restrained to protect rendering
-and memory budgets.
+control. After less than five minutes Off it returns to the prior screen; after
+five minutes it returns Home. Brightness and idle timeout are configurable. A
+0.6-second long press on Idle opens the displayed zone, with a visible
+alternative always available. Motion is brief and restrained to protect
+rendering and memory budgets. The supplied darkened wallpaper is used on the
+screens identified by the accepted guide and can be disabled under Display.
 
 ## 9. Diagnostics
 

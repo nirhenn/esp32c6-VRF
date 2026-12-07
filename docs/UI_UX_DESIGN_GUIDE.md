@@ -1,6 +1,7 @@
 # UI/UX design guide: multi-zone VRF bridge
 
-Status: **proposed** — implementation guide for the touchscreen UI.
+Status: **accepted for Phase 5** — implementation guide and wireframe baseline
+for the touchscreen UI, with the resolved adaptations in section 14.
 Recorded: **2026-12-06**
 
 This guide supplements the authoritative [UI/UX design](UI_UX_DESIGN.md). It
@@ -529,19 +530,20 @@ Every UI change follows six steps, matching the
 | Contrast | Measure key text on wallpaper screens | At least 4.5:1 |
 | Reset | Each scoped reset | Unrelated configuration preserved |
 
-## 14. Open decisions and specification deltas
+## 14. Resolved Phase 5 decisions and specification deltas
 
-Six places where the wireframes depart from the current specification. Each
-needs a decision before implementation; until then the specification wins.
+Six places where the wireframes departed from the earlier specification. The
+Phase 5 decisions below were accepted on 2026-12-07. The wireframes and this
+guide govern implementation with these explicit adaptations.
 
-| # | Topic | Specification today | Wireframe proposal | Decision needed |
+| # | Topic | Earlier specification | Wireframe proposal | Phase 5 decision |
 | --- | --- | --- | --- | --- |
-| 1 | Zone limit | 8 enabled zones (DDD §6, ZoneRegistry; Electra plan §6 also says 8) | 10 zones, 3 dashboard pages | Raise the limit in the DDD, Zigbee endpoint plan, NVS layout, and Electra plan, or design for 8 |
-| 2 | Display Off | Default dims and never turns fully off (§8) | Active → Dim at 30 s → Off at 1 min, user-adjustable | Accept Off as default and confirm the CST92xx can wake the panel from sleep |
-| 3 | Wake destination | Not specified | Last screen if Off under 5 min, else Home | Confirm the 5-minute rule |
-| 4 | Setup entry | Hidden 2 s press on the status area | Visible Setup button labelled *Hold 2 s* | Keep the button, or return to the hidden press |
-| 5 | Wallpaper | Mostly black backgrounds; avoid large static bright areas | Darkened sunset photo on Home, Zones, Zone detail, and Idle | Keep it on, default it off, or limit it to Active screens |
-| 6 | Long-press on Idle | Not specified | 0.6 s long-press opens the zone shown | Accept the gesture and its timing |
+| 1 | Zone limit | 8 enabled zones (DDD §6, ZoneRegistry; Electra plan §6 also says 8) | 10 zones, 3 dashboard pages | Keep 8; adapt the cards to two pages and remove 9/10 examples |
+| 2 | Display Off | Default dims and never turns fully off (§8) | Active → Dim at 30 s → Off at 1 min, user-adjustable | Accept, conditional on CST92xx hardware wake validation; Dim is the safe fallback |
+| 3 | Wake destination | Not specified | Last screen if Off under 5 min, else Home | Accept; always consume the first touch |
+| 4 | Setup entry | Hidden 2 s press on the status area | Visible Setup button labelled *Hold 2 s* | Accept the visible control |
+| 5 | Wallpaper | Mostly black backgrounds; avoid large static bright areas | Darkened sunset photo on Home, Zones, Zone detail, and Idle | Accept with Display toggle and resource/contrast/retention gates |
+| 6 | Long-press on Idle | Not specified | 0.6 s long-press opens the zone shown | Accept with the visible fallback retained |
 
-Other open items: Fahrenheit support, Hebrew/RTL timing, and whether all-zone
-commands come in v2.
+Fahrenheit support, Hebrew/RTL timing, and all-zone commands remain backlog
+items outside Phase 5 version 1.

@@ -25,6 +25,9 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
 - [Phase 4 CCM discovery design](PHASE_4_CCM_DISCOVERY_DESIGN.md) — numeric
   subnet boundary, fixed-capacity scan state machine, cancellation, rate limits,
   validation, and ESP-IDF adapter contract for issue `#17`.
+- [Phase 5 production UI plan](PHASE_5_PRODUCTION_UI_PLAN.md) — accepted design
+  decisions, bounded UI architecture, delivery slices, security review, target
+  hardware validation, and exit criteria.
 - [CCM15 protocol provenance](CCM15_PROTOCOL_PROVENANCE.md) — pinned upstream
   behavioral reference, dialect boundary, and physical-validation limits.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
