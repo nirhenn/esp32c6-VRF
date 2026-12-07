@@ -239,9 +239,11 @@ merge.
 Detailed execution contract:
 [Phase 4 CCM mock-integration plan](PHASE_4_CCM_MOCK_INTEGRATION_PLAN.md).
 
-Status: **software gates passed; pending PR merge** on
-`phase/4-ccm-mock-integration`, tracked by umbrella issue `#14` and focused
-issues `#15`–`#18`.
+Status: **complete (2026-12-07)** — PR `#19` was merged as `a3e8be8` after
+all software, simulator, sanitizer, resource-margin, code-review, and security
+gates passed. Umbrella issue `#14` and focused issues `#15`–`#18` are closed.
+Physical CCM interoperability remains a later hardware-validation gate and was
+not represented by the simulator result.
 
 1. Implement explicit, rate-limited local-subnet discovery plus manual fallback.
 2. Implement bounded `/status.xml` parsing and read-only auto-detection for

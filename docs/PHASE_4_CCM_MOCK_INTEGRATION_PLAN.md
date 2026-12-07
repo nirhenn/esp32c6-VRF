@@ -1,6 +1,7 @@
 # Phase 4 — CCM discovery and mock integration
 
-Status: **active** on `phase/4-ccm-mock-integration`
+Status: **complete (2026-12-07)** — PR `#19` merged to `main` as `a3e8be8`;
+issues `#14`–`#18` are closed.
 
 Tracking: umbrella issue `#14`; worker `#15`; parser `#16`; discovery `#17`;
 verification `#18`.
