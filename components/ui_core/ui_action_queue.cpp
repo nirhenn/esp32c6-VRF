@@ -32,6 +32,8 @@ bool IsKnownActionType(UiActionType type)
         case UiActionType::kSetHeatingSetpoint:
         case UiActionType::kRetryZone:
         case UiActionType::kBeginSetup:
+        case UiActionType::kAdvanceSetup:
+        case UiActionType::kDeferSetup:
         case UiActionType::kBeginWifiScan:
         case UiActionType::kBeginControllerScan:
         case UiActionType::kCancelControllerScan:

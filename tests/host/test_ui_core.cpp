@@ -5,6 +5,7 @@
 
 #include "ui_core/ui_action_queue.h"
 #include "ui_core/ui_model.h"
+#include "ui_core/setup_flow.h"
 
 using namespace ui_core;
 using namespace zone_core;
@@ -235,6 +236,40 @@ void VerifyChangeMasks()
     assert((changes & kUiChangeZones) != 0);
 }
 
+void VerifyRestartSafeSetupFlow()
+{
+    SetupProgress matter = NewSetupProgress(UiProfile::kZigbeeMatter);
+    assert(ValidateSetupProgress(matter, UiProfile::kZigbeeMatter));
+    assert(NextSetupStep(matter.profile, matter.step) == SetupStep::kEcosystem);
+    matter.step = SetupStep::kWifi;
+    matter.deferred = true;
+    SealSetupProgress(&matter);
+    SetupProgress resumed = matter;
+    assert(NormalizeSetupProgress(&resumed, UiProfile::kZigbeeMatter));
+    assert(resumed.step == SetupStep::kWifi);
+    assert(resumed.deferred);
+
+    SetupProgress hap = NewSetupProgress(UiProfile::kZigbeeHap);
+    assert(NextSetupStep(hap.profile, hap.step) == SetupStep::kWifi);
+    assert(NextSetupStep(hap.profile, SetupStep::kZones) ==
+           SetupStep::kEcosystem);
+
+    resumed.checksum ^= 1U;
+    assert(!NormalizeSetupProgress(&resumed, UiProfile::kZigbeeMatter));
+    assert(resumed.step == SetupStep::kWelcome);
+    assert(!resumed.complete && !resumed.deferred);
+
+    SetupProgress wrong_profile = NewSetupProgress(UiProfile::kZigbeeHap);
+    assert(!NormalizeSetupProgress(&wrong_profile, UiProfile::kZigbeeMatter));
+    assert(wrong_profile.profile == UiProfile::kZigbeeMatter);
+
+    SetupProgress complete = NewSetupProgress(UiProfile::kZigbeeMatter);
+    complete.step = SetupStep::kComplete;
+    complete.complete = true;
+    SealSetupProgress(&complete);
+    assert(ValidateSetupProgress(complete, UiProfile::kZigbeeMatter));
+}
+
 }  // namespace
 
 int main()
@@ -244,6 +279,7 @@ int main()
     VerifyTypedQueue();
     VerifyActionValidation();
     VerifyChangeMasks();
+    VerifyRestartSafeSetupFlow();
     std::puts("ui_core tests passed");
     return 0;
 }

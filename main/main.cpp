@@ -163,6 +163,7 @@ extern "C" void app_main(void)
         HandleStartupFailure("Protocol profile startup", profile_result, pending_ota);
         return;
     }
+    ProductionUi_ProtocolReady();
     if (pending_ota) {
         const esp_err_t validation_result =
             esp_ota_mark_app_valid_cancel_rollback();

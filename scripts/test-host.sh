@@ -80,6 +80,7 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     "$PROJECT_ROOT/tests/host/test_ui_core.cpp" \
     "$PROJECT_ROOT/components/ui_core/ui_model.cpp" \
     "$PROJECT_ROOT/components/ui_core/ui_action_queue.cpp" \
+    "$PROJECT_ROOT/components/ui_core/setup_flow.cpp" \
     "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
     -o "$UI_CORE_BINARY"
 

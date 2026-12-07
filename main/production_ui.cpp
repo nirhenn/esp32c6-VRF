@@ -6,16 +6,19 @@
 #include <cstdio>
 
 #include "esp_timer.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
 #include "lvgl_bsp.h"
 #include "sdkconfig.h"
+#include "nvs.h"
 
 #include "build_profile.h"
 #include "simulated_zones.h"
 #include "ui_core/ui_action_queue.h"
 #include "ui_core/ui_model.h"
+#include "ui_core/setup_flow.h"
 #include "wifi_manager.h"
 #include "zigbee_probe.h"
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
@@ -46,10 +49,17 @@ constexpr uint32_t kSending = 0xFFC266;
 constexpr uint32_t kOffline = 0xFF8A8A;
 constexpr uint32_t kPrimary = 0xE8EEF6;
 constexpr uint32_t kPrimaryText = 0x0A0D12;
+constexpr int64_t kSetupHoldUs = 2LL * 1000 * 1000;
+constexpr char kSetupNvsNamespace[] = "ui_setup";
+constexpr char kSetupNvsKey[] = "progress";
+constexpr char kTag[] = "production_ui";
 
 struct ActionBinding {
     UiAction action{};
     lv_obj_t *object = nullptr;
+    int64_t pressed_at_us = 0;
+    int64_t hold_us = 0;
+    bool emitted = false;
 };
 
 struct PendingAction {
@@ -104,23 +114,47 @@ struct DetailWidgets {
     ActionBinding *next_action = nullptr;
 };
 
+struct SetupWidgets {
+    lv_obj_t *root = nullptr;
+    lv_obj_t *profile = nullptr;
+    lv_obj_t *progress = nullptr;
+    lv_obj_t *progress_detail = nullptr;
+    lv_obj_t *advance = nullptr;
+    lv_obj_t *defer = nullptr;
+    std::array<lv_obj_t *, 8> cards{};
+    std::array<lv_obj_t *, 8> statuses{};
+};
+
+struct SectionWidgets {
+    lv_obj_t *root = nullptr;
+    lv_obj_t *title = nullptr;
+    lv_obj_t *profile = nullptr;
+    lv_obj_t *status = nullptr;
+    lv_obj_t *detail = nullptr;
+};
+
 ui_core::UiActionQueue g_actions;
 UiModel g_model{};
 std::array<PendingAction, zone_core::kMaxEnabledZones> g_pending{};
-std::array<ActionBinding, 40> g_bindings{};
+std::array<ActionBinding, 64> g_bindings{};
 std::size_t g_binding_count = 0;
 HomeWidgets g_home{};
 ZonesWidgets g_zones{};
 DetailWidgets g_detail{};
+SetupWidgets g_setup{};
+SectionWidgets g_section{};
+ui_core::SetupProgress g_setup_progress{};
+bool g_setup_progress_loaded = false;
 std::atomic<bool> g_controller_started{false};
+std::atomic<bool> g_protocol_ready{false};
 std::atomic<bool> g_queue_full{false};
 
 const char *ProfileLabel()
 {
     switch (GetBuildProfile()) {
-        case BuildProfile::kZigbeeMatter: return "Matter build · CCM-15 local";
-        case BuildProfile::kZigbeeHap: return "HomeKit build · CCM-15 local";
-        case BuildProfile::kZigbeeProbe: return "Probe build · CCM-15 local";
+        case BuildProfile::kZigbeeMatter: return "zigbee-matter · ccm15";
+        case BuildProfile::kZigbeeHap: return "zigbee-hap · ccm15";
+        case BuildProfile::kZigbeeProbe: return "zigbee-probe · ccm15";
     }
     return "Development build";
 }
@@ -186,6 +220,45 @@ FanMode FromCoreFan(zone_core::FanMode fan)
         case zone_core::FanMode::kOff: return FanMode::kOff;
     }
     return FanMode::kAuto;
+}
+
+void SaveSetupProgress()
+{
+    if (!g_setup_progress_loaded) return;
+    ui_core::SealSetupProgress(&g_setup_progress);
+    nvs_handle_t handle = 0;
+    if (nvs_open(kSetupNvsNamespace, NVS_READWRITE, &handle) != ESP_OK) return;
+    esp_err_t result = nvs_set_blob(handle, kSetupNvsKey, &g_setup_progress,
+                                    sizeof(g_setup_progress));
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    if (result != ESP_OK) {
+        ESP_LOGW(kTag, "Could not persist non-secret setup progress: %s",
+                 esp_err_to_name(result));
+    }
+}
+
+void TryLoadSetupProgress()
+{
+    if (g_setup_progress_loaded) return;
+    nvs_handle_t handle = 0;
+    const esp_err_t open_result =
+        nvs_open(kSetupNvsNamespace, NVS_READWRITE, &handle);
+    if (open_result != ESP_OK) return;
+    ui_core::SetupProgress loaded{};
+    std::size_t size = sizeof(loaded);
+    const esp_err_t read_result =
+        nvs_get_blob(handle, kSetupNvsKey, &loaded, &size);
+    nvs_close(handle);
+    const bool valid_blob = read_result == ESP_OK && size == sizeof(loaded) &&
+        ui_core::NormalizeSetupProgress(&loaded, g_model.profile);
+    if (!valid_blob) loaded = ui_core::NewSetupProgress(g_model.profile);
+    g_setup_progress = loaded;
+    g_setup_progress_loaded = true;
+    g_model.setup_step = static_cast<uint8_t>(loaded.step);
+    g_model.setup_complete = loaded.complete;
+    if (!loaded.complete && !loaded.deferred) g_model.screen = UiScreen::kSetup;
+    if (!valid_blob) SaveSetupProgress();
 }
 
 const char *ModeLabel(zone_core::HvacMode mode)
@@ -313,6 +386,45 @@ ActionBinding *Bind(lv_obj_t *object, const UiAction &action,
     return binding;
 }
 
+ActionBinding *BindHold(lv_obj_t *object, const UiAction &action,
+                        int64_t hold_us)
+{
+    if (g_binding_count >= g_bindings.size()) return nullptr;
+    ActionBinding *binding = &g_bindings[g_binding_count++];
+    binding->action = action;
+    binding->object = object;
+    binding->hold_us = hold_us;
+    lv_obj_add_event_cb(
+        object,
+        [](lv_event_t *event) {
+            auto *selected = static_cast<ActionBinding *>(
+                lv_event_get_user_data(event));
+            if (selected == nullptr) return;
+            const lv_event_code_t code = lv_event_get_code(event);
+            if (code == LV_EVENT_PRESSED) {
+                selected->pressed_at_us = esp_timer_get_time();
+                selected->emitted = false;
+                return;
+            }
+            if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                selected->pressed_at_us = 0;
+                selected->emitted = false;
+                return;
+            }
+            if (code == LV_EVENT_PRESSING && !selected->emitted &&
+                selected->pressed_at_us != 0 &&
+                esp_timer_get_time() - selected->pressed_at_us >=
+                    selected->hold_us) {
+                selected->emitted = true;
+                if (g_actions.Push(selected->action) != UiActionStatus::kOk) {
+                    g_queue_full.store(true);
+                }
+            }
+        },
+        LV_EVENT_ALL, binding);
+    return binding;
+}
+
 void SetVisible(lv_obj_t *object, bool visible)
 {
     lv_obj_set_hidden(object, !visible);
@@ -413,7 +525,7 @@ void CreateHome(lv_obj_t *screen)
     lv_obj_t *setup = Button(footer, "Setup · Hold 2 s", 136, 56);
     UiAction setup_action{};
     setup_action.type = UiActionType::kBeginSetup;
-    Bind(setup, setup_action, LV_EVENT_LONG_PRESSED);
+    BindHold(setup, setup_action, kSetupHoldUs);
     g_home.telemetry = lv_label_create(g_home.root);
     lv_obj_set_hidden(g_home.telemetry, true);
 }
@@ -636,6 +748,134 @@ void CreateDetail(lv_obj_t *screen)
     g_detail.next_action = Bind(next, open);
 }
 
+void CreateSetup(lv_obj_t *screen)
+{
+    g_setup.root = lv_obj_create(screen);
+    StyleRoot(g_setup.root);
+    SetVisible(g_setup.root, false);
+
+    lv_obj_t *header = lv_obj_create(g_setup.root);
+    lv_obj_remove_style_all(header);
+    lv_obj_set_size(header, LV_PCT(100), 42);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *back = Button(header, "<", 42, 42);
+    UiAction home{};
+    home.type = UiActionType::kNavigate;
+    home.screen = UiScreen::kHome;
+    Bind(back, home);
+    lv_obj_t *title = lv_label_create(header);
+    lv_obj_set_width(title, 92);
+    lv_label_set_text(title, "Setup");
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    g_setup.profile = lv_label_create(header);
+    lv_obj_set_flex_grow(g_setup.profile, 1);
+    lv_obj_set_style_text_align(g_setup.profile, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_color(g_setup.profile, lv_color_hex(kMuted), 0);
+
+    lv_obj_t *progress = lv_obj_create(g_setup.root);
+    lv_obj_set_size(progress, LV_PCT(100), 76);
+    StyleSurface(progress);
+    lv_obj_set_style_pad_all(progress, 9, 0);
+    lv_obj_set_flex_flow(progress, LV_FLEX_FLOW_ROW);
+    lv_obj_t *copy = lv_obj_create(progress);
+    lv_obj_remove_style_all(copy);
+    lv_obj_set_size(copy, 270, 58);
+    lv_obj_set_flex_flow(copy, LV_FLEX_FLOW_COLUMN);
+    g_setup.progress = lv_label_create(copy);
+    g_setup.progress_detail = lv_label_create(copy);
+    lv_obj_set_style_text_color(g_setup.progress_detail, lv_color_hex(kMuted), 0);
+    lv_obj_t *actions = lv_obj_create(progress);
+    lv_obj_remove_style_all(actions);
+    lv_obj_set_size(actions, 142, 58);
+    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(actions, 6, 0);
+    g_setup.defer = Button(actions, "Later", 64, 48);
+    UiAction defer{};
+    defer.type = UiActionType::kDeferSetup;
+    Bind(g_setup.defer, defer);
+    g_setup.advance = Button(actions, "Next", 72, 48, true);
+    UiAction advance{};
+    advance.type = UiActionType::kAdvanceSetup;
+    Bind(g_setup.advance, advance);
+
+    lv_obj_t *grid = lv_obj_create(g_setup.root);
+    lv_obj_remove_style_all(grid);
+    lv_obj_set_size(grid, LV_PCT(100), 300);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_gap(grid, 6, 0);
+    const std::array<const char *, 8> names{
+        "Network", "HVAC & Zones", "Zigbee", "Matter / HomeKit",
+        "Display", "Device", "Diagnostics", "Recovery"};
+    const std::array<UiScreen, 8> screens{
+        UiScreen::kWifi, UiScreen::kHvac, UiScreen::kZigbee,
+        UiScreen::kMatterOrHap, UiScreen::kDisplay, UiScreen::kDevice,
+        UiScreen::kDiagnostics, UiScreen::kRecovery};
+    for (std::size_t row_index = 0; row_index < 4; ++row_index) {
+        lv_obj_t *row = lv_obj_create(grid);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, LV_PCT(100), 70);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_gap(row, 8, 0);
+        for (std::size_t column = 0; column < 2; ++column) {
+            const std::size_t index = row_index * 2 + column;
+            g_setup.cards[index] = lv_button_create(row);
+            lv_obj_set_size(g_setup.cards[index], 220, 70);
+            StyleSurface(g_setup.cards[index], 12);
+            lv_obj_set_flex_flow(g_setup.cards[index], LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_style_pad_all(g_setup.cards[index], 9, 0);
+            lv_obj_set_style_pad_gap(g_setup.cards[index], 4, 0);
+            lv_obj_t *name = lv_label_create(g_setup.cards[index]);
+            lv_label_set_text(name, names[index]);
+            g_setup.statuses[index] = lv_label_create(g_setup.cards[index]);
+            UiAction navigate{};
+            navigate.type = UiActionType::kNavigate;
+            navigate.screen = screens[index];
+            Bind(g_setup.cards[index], navigate);
+        }
+    }
+}
+
+void CreateSection(lv_obj_t *screen)
+{
+    g_section.root = lv_obj_create(screen);
+    StyleRoot(g_section.root);
+    SetVisible(g_section.root, false);
+    lv_obj_t *header = lv_obj_create(g_section.root);
+    lv_obj_remove_style_all(header);
+    lv_obj_set_size(header, LV_PCT(100), 48);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_t *back = Button(header, "< Setup", 92, 48);
+    UiAction setup{};
+    setup.type = UiActionType::kNavigate;
+    setup.screen = UiScreen::kSetup;
+    Bind(back, setup);
+    g_section.title = lv_label_create(header);
+    lv_obj_set_width(g_section.title, 330);
+    lv_obj_set_style_text_align(g_section.title, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_font(g_section.title, &lv_font_montserrat_16, 0);
+
+    lv_obj_t *card = lv_obj_create(g_section.root);
+    lv_obj_set_size(card, LV_PCT(100), 260);
+    StyleSurface(card);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(card, 18, 0);
+    lv_obj_set_style_pad_gap(card, 18, 0);
+    g_section.status = lv_label_create(card);
+#if LV_FONT_MONTSERRAT_40
+    lv_obj_set_style_text_font(g_section.status, &lv_font_montserrat_40, 0);
+#endif
+    g_section.detail = lv_label_create(card);
+    lv_obj_set_width(g_section.detail, LV_PCT(100));
+    lv_label_set_long_mode(g_section.detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_section.detail, lv_color_hex(kMuted), 0);
+    g_section.profile = lv_label_create(g_section.root);
+    lv_obj_set_width(g_section.profile, LV_PCT(100));
+    lv_label_set_long_mode(g_section.profile, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_section.profile, lv_color_hex(kMuted), 0);
+}
+
 void BuildSnapshots(std::array<zone_core::ZoneSnapshot,
                                zone_core::kMaxEnabledZones> *snapshots,
                     std::size_t *count)
@@ -827,9 +1067,33 @@ void HandleAction(const UiAction &action)
 {
     switch (action.type) {
         case UiActionType::kNavigate:
-            if (action.screen == UiScreen::kHome ||
-                action.screen == UiScreen::kZones) {
+            if (action.screen != UiScreen::kIdle &&
+                action.screen >= UiScreen::kHome &&
+                action.screen <= UiScreen::kRecovery) {
                 g_model.screen = action.screen;
+            }
+            break;
+        case UiActionType::kBeginSetup:
+            g_model.screen = UiScreen::kSetup;
+            break;
+        case UiActionType::kAdvanceSetup:
+            if (g_setup_progress_loaded && !g_setup_progress.complete) {
+                g_setup_progress.step = ui_core::NextSetupStep(
+                    g_model.profile, g_setup_progress.step);
+                g_setup_progress.complete =
+                    g_setup_progress.step == ui_core::SetupStep::kComplete;
+                g_setup_progress.deferred = false;
+                g_model.setup_step =
+                    static_cast<uint8_t>(g_setup_progress.step);
+                g_model.setup_complete = g_setup_progress.complete;
+                SaveSetupProgress();
+            }
+            break;
+        case UiActionType::kDeferSetup:
+            if (g_setup_progress_loaded && !g_setup_progress.complete) {
+                g_setup_progress.deferred = true;
+                SaveSetupProgress();
+                g_model.screen = UiScreen::kHome;
             }
             break;
         case UiActionType::kSelectDashboardPage:
@@ -880,12 +1144,20 @@ void RenderHome()
          ++index) {
         SetVisible(g_home.chips[index], false);
     }
-    lv_label_set_text_fmt(g_home.summary,
-                          "%u of %u zones online · %u sending · %u offline",
-                          static_cast<unsigned>(online),
-                          static_cast<unsigned>(g_model.zone_count),
-                          static_cast<unsigned>(sending),
-                          static_cast<unsigned>(offline));
+    if (!g_model.setup_complete) {
+        lv_label_set_text_fmt(g_home.summary,
+                              "Setup pending · %u of %u zones online\n"
+                              "Hold Setup for 2 seconds to continue",
+                              static_cast<unsigned>(online),
+                              static_cast<unsigned>(g_model.zone_count));
+    } else {
+        lv_label_set_text_fmt(g_home.summary,
+                              "%u of %u zones online · %u sending · %u offline",
+                              static_cast<unsigned>(online),
+                              static_cast<unsigned>(g_model.zone_count),
+                              static_cast<unsigned>(sending),
+                              static_cast<unsigned>(offline));
+    }
     const std::array<UiSubsystemState, 4> states{
         g_model.connectivity.wifi, g_model.connectivity.ccm,
         g_model.connectivity.zigbee, g_model.connectivity.ecosystem};
@@ -1086,19 +1358,138 @@ void RenderDetail()
         g_model.zones[(g_model.selected_zone + 1) % g_model.zone_count].id;
 }
 
+void RenderSetup()
+{
+    lv_label_set_text(g_setup.profile, ProfileLabel());
+    if (!g_setup_progress_loaded) {
+        lv_label_set_text(g_setup.progress, "Loading setup progress...");
+        lv_label_set_text(g_setup.progress_detail, "Waiting for secure storage");
+        SetEnabled(g_setup.advance, false);
+        SetEnabled(g_setup.defer, false);
+    } else {
+        lv_label_set_text(g_setup.progress,
+                          ui_core::SetupStepLabel(g_model.profile,
+                                                  g_setup_progress.step));
+        lv_label_set_text(
+            g_setup.progress_detail,
+            g_setup_progress.complete
+                ? "Complete · open any card to review"
+                : (g_setup_progress.deferred
+                       ? "Deferred safely · progress resumes here"
+                       : "Progress saves after every step"));
+        SetEnabled(g_setup.advance, !g_setup_progress.complete);
+        SetEnabled(g_setup.defer, !g_setup_progress.complete);
+        lv_obj_t *advance_label = lv_obj_get_child(g_setup.advance, 0);
+        if (advance_label != nullptr) {
+            lv_label_set_text(advance_label,
+                              g_setup_progress.step == ui_core::SetupStep::kSummary
+                                  ? "Finish" : "Next");
+        }
+    }
+    const std::array<UiSubsystemState, 8> states{
+        g_model.connectivity.wifi, g_model.connectivity.ccm,
+        g_model.connectivity.zigbee, g_model.connectivity.ecosystem,
+        UiSubsystemState::kReady, UiSubsystemState::kReady,
+        UiSubsystemState::kReady, UiSubsystemState::kReady};
+    const std::array<const char *, 8> events{
+        "station state", "controller state", "network state", "pairing state",
+        "defaults active", "build fixed", "health available", "scoped actions"};
+    for (std::size_t index = 0; index < states.size(); ++index) {
+        lv_label_set_text_fmt(g_setup.statuses[index], "%s · %s",
+                              SubsystemLabel(states[index]), events[index]);
+        lv_obj_set_style_text_color(g_setup.statuses[index],
+                                    lv_color_hex(StatusColor(states[index])), 0);
+    }
+}
+
+void RenderSection()
+{
+    const char *title = "Setup";
+    const char *detail = "This setup page is ready for its dedicated workflow.";
+    UiSubsystemState state = UiSubsystemState::kReady;
+    switch (g_model.screen) {
+        case UiScreen::kWifi:
+            title = "Network";
+            state = g_model.connectivity.wifi;
+            detail = "One Wi-Fi station is shared by Matter and CCM. "
+                     "Credentials and SSID are never shown on this status page.";
+            break;
+        case UiScreen::kHvac:
+            title = "HVAC & Zones";
+            state = g_model.connectivity.ccm;
+            detail = "CCM-15 local backend · automatic controller and zone "
+                     "discovery. Backend selection is fixed for this build.";
+            break;
+        case UiScreen::kZigbee:
+            title = "Zigbee";
+            state = g_model.connectivity.zigbee;
+            detail = "Zemismart/Tuya network admission and endpoint status. "
+                     "Pairing secrets are not retained by the UI.";
+            break;
+        case UiScreen::kMatterOrHap:
+            title = g_model.profile == ui_core::UiProfile::kZigbeeHap
+                        ? "Apple HomeKit"
+                        : (g_model.profile == ui_core::UiProfile::kZigbeeMatter
+                               ? "Native Matter" : "Protocol probe");
+            state = g_model.connectivity.ecosystem;
+            if (g_model.profile == ui_core::UiProfile::kZigbeeHap) {
+                detail = "Native HAP over the existing Wi-Fi station.";
+            } else if (g_model.profile == ui_core::UiProfile::kZigbeeMatter) {
+                detail = "Native Matter over the existing Wi-Fi station. "
+                         "Commissioning codes appear only while pairing.";
+            } else {
+                detail = "Development probe status; no native ecosystem "
+                         "commissioning is exposed by this profile.";
+            }
+            break;
+        case UiScreen::kDisplay:
+            title = "Display";
+            detail = "Brightness, idle timing, wallpaper and pixel-shift settings.";
+            break;
+        case UiScreen::kDevice:
+            title = "Device";
+            detail = "Build profile and CCM backend are read-only. Reflash to change.";
+            break;
+        case UiScreen::kDiagnostics:
+            title = "Diagnostics";
+            detail = "Sanitized health, connectivity and controller diagnostics.";
+            break;
+        case UiScreen::kRecovery:
+            title = "Recovery";
+            detail = "Scoped reset actions preserve unrelated protocol and zone state.";
+            break;
+        default:
+            break;
+    }
+    lv_label_set_text(g_section.title, title);
+    lv_label_set_text(g_section.status, SubsystemLabel(state));
+    lv_obj_set_style_text_color(g_section.status,
+                                lv_color_hex(StatusColor(state)), 0);
+    lv_label_set_text(g_section.detail, detail);
+    lv_label_set_text_fmt(g_section.profile, "%s\nBuild fixed · reflash to change",
+                          ProfileLabel());
+}
+
 void Render()
 {
     RenderHome();
     RenderZones();
     RenderDetail();
+    RenderSetup();
+    RenderSection();
     SetVisible(g_home.root, g_model.screen == UiScreen::kHome);
     SetVisible(g_zones.root, g_model.screen == UiScreen::kZones);
     SetVisible(g_detail.root, g_model.screen == UiScreen::kZoneDetail);
+    SetVisible(g_setup.root, g_model.screen == UiScreen::kSetup);
+    const bool section_visible = g_model.screen >= UiScreen::kWifi &&
+                                 g_model.screen <= UiScreen::kRecovery;
+    SetVisible(g_section.root, section_visible);
 }
 
 void ControllerTask(void *)
 {
     while (true) {
+        if (g_protocol_ready.load()) TryLoadSetupProgress();
         UiAction action{};
         while (g_actions.Pop(&action) == UiActionStatus::kOk) {
             HandleAction(action);
@@ -1121,6 +1512,9 @@ esp_err_t ProductionUi_Init(const char *)
 {
     g_model.profile = ProfileValue();
     g_model.screen = UiScreen::kHome;
+    g_setup_progress = ui_core::NewSetupProgress(g_model.profile);
+    g_setup_progress_loaded = false;
+    g_protocol_ready.store(false);
     RefreshModel();
     lv_obj_t *screen = lv_screen_active();
     lv_obj_clean(screen);
@@ -1130,6 +1524,8 @@ esp_err_t ProductionUi_Init(const char *)
     CreateHome(screen);
     CreateZones(screen);
     CreateDetail(screen);
+    CreateSetup(screen);
+    CreateSection(screen);
     Render();
 
     bool expected = false;
@@ -1140,6 +1536,11 @@ esp_err_t ProductionUi_Init(const char *)
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+void ProductionUi_ProtocolReady()
+{
+    g_protocol_ready.store(true);
 }
 
 void ProductionUi_UpdateTelemetry(const SystemTelemetrySnapshot &snapshot)

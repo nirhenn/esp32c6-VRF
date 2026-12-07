@@ -22,6 +22,8 @@ enum class UiActionType : uint8_t {
     kSetHeatingSetpoint,
     kRetryZone,
     kBeginSetup,
+    kAdvanceSetup,
+    kDeferSetup,
     kBeginWifiScan,
     kBeginControllerScan,
     kCancelControllerScan,

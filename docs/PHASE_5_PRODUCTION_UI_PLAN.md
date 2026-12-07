@@ -126,6 +126,16 @@ Gate: Matter and HAP paths can be traversed without serial input using injected
 snapshots; deferring an unavailable subsystem leads to the dashboard with an
 actionable banner; reboot resumes at a safe step.
 
+Implementation status (2026-12-07): complete in software on PR `#30`. The
+Home Setup target uses a measured two-second hold; the eight-card Setup Hub and
+all subsystem routes are navigable; Matter and HAP use different ordered setup
+paths; and a versioned, checksummed, profile-bound NVS record resumes only
+non-secret progress. Invalid, corrupt, or cross-profile records restart at the
+Welcome step. Deferral returns to Home with an actionable setup banner. Host
+tests cover Matter/HAP ordering, interrupted resume, completion, corruption,
+and profile mismatch. Physical touchscreen traversal remains part of the final
+Phase 5 hardware matrix and is not claimed by this software gate.
+
 ### 5D — CCM discovery and zone configuration UI
 
 Present the Phase 4 explicit discovery contract: saved endpoint first, bounded
