@@ -211,6 +211,15 @@ int main()
     assert(registry.Snapshot(zone_id, 33, &snapshot) == Status::kOk);
     assert(!snapshot.confirmed.values.power);
 
+    fake.response = StatusXml(false);
+    const std::size_t invalid_record = fake.response.find("<p00>00");
+    assert(invalid_record != std::string::npos);
+    fake.response.replace(invalid_record, 7, "<p00>02");
+    fake.now_us = 34;
+    assert(worker.Step(34) == WorkerResult::kDecodeError);
+    assert(registry.Snapshot(zone_id, 34, &snapshot) == Status::kOk);
+    assert(!snapshot.confirmed.values.power);
+
     std::array<CommandResult, kCommandResultCapacity> results{};
     const std::size_t count =
         queue.SnapshotResults(results.data(), results.size());
