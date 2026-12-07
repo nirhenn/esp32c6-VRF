@@ -37,8 +37,15 @@ bool IsKnownActionType(UiActionType type)
         case UiActionType::kBeginWifiScan:
         case UiActionType::kBeginControllerScan:
         case UiActionType::kCancelControllerScan:
+        case UiActionType::kBeginManualControllerEntry:
+        case UiActionType::kConfirmController:
         case UiActionType::kBeginZigbeePairing:
         case UiActionType::kBeginEcosystemPairing:
+        case UiActionType::kAdjustBrightness:
+        case UiActionType::kToggleWallpaper:
+        case UiActionType::kSetFavoriteZone:
+        case UiActionType::kPreviewIdle:
+        case UiActionType::kWakeDisplay:
         case UiActionType::kConfirmScopedReset:
             return true;
     }
@@ -89,6 +96,12 @@ bool IsValidAction(const UiAction &action)
             return IsKnownResetScope(action.reset_scope) &&
                    (action.reset_scope != UiResetScope::kZone ||
                     action.zone_id != zone_core::kInvalidZoneId);
+        case UiActionType::kAdjustBrightness:
+            return action.value >= -20 && action.value <= 20;
+        case UiActionType::kSetFavoriteZone:
+            return action.value >= 0 &&
+                   static_cast<std::size_t>(action.value) <
+                       zone_core::kMaxEnabledZones;
         default:
             return true;
     }

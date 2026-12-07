@@ -27,8 +27,15 @@ enum class UiActionType : uint8_t {
     kBeginWifiScan,
     kBeginControllerScan,
     kCancelControllerScan,
+    kBeginManualControllerEntry,
+    kConfirmController,
     kBeginZigbeePairing,
     kBeginEcosystemPairing,
+    kAdjustBrightness,
+    kToggleWallpaper,
+    kSetFavoriteZone,
+    kPreviewIdle,
+    kWakeDisplay,
     kConfirmScopedReset,
 };
 

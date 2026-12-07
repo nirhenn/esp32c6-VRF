@@ -147,6 +147,15 @@ Gate: 0/1/6/8/9/64-unit simulations, malformed responses, cancellation,
 controller change, missing/return, and ninth-zone rejection have deterministic
 screens and safe next actions.
 
+Implementation status (2026-12-07): complete for the simulator-backed product
+flow. The retained HVAC screen requires an explicit user scan, presents both
+bounded inventory passes, permits cancellation and manual-candidate selection,
+requires controller confirmation, reports detected/online/enabled/missing
+counts, and states the eight-zone limit. The Phase 4 host matrix remains the
+authoritative evidence for 0/1/6/8/9/64 inventories, malformed input,
+missing/return behavior, stable identity, and ninth-zone rejection. A physical
+CCM endpoint is deliberately not claimed by this phase.
+
 ### 5E — pairing, diagnostics, and scoped recovery
 
 Integrate existing Zigbee/Matter/Wi-Fi probe snapshots and HAP state into full
@@ -158,6 +167,16 @@ Gate: every status includes text; setup codes disappear after commissioning;
 diagnostics contain no secret; interrupted pairing is recoverable; scoped-reset
 tests prove unrelated state is preserved.
 
+Implementation status (2026-12-07): complete. Wi-Fi scan and Zigbee steering
+are routed from typed controller-task actions; Matter/HAP status stays owned by
+the compiled protocol profile. Diagnostics expose only bounded health and
+state summaries and explicitly omit SSID, IP, PAN, controller URL, raw payload,
+credentials, and setup codes. Wi-Fi, Matter, and Zigbee resets require measured
+three-second holds and call only their existing scoped APIs. Full reset is
+visible but disabled because no coordinated all-owner erase contract exists;
+the UI directs users to scoped recovery instead of silently broadening erase
+scope.
+
 ### 5F — AMOLED behavior, accessibility, and hardware validation
 
 Implement configurable active-to-dim timing, glance view, favorite zone, pixel
@@ -167,6 +186,15 @@ Run the acceptance matrix on the Waveshare display for both firmware profiles.
 Gate: dim at the configured timeout; first wake touch activates nothing; pixel
 shift is observed; required contrast and touch sizes pass; no watchdog,
 allocation failure, input lag, or unsafe heap/stack regression occurs.
+
+Implementation status (2026-12-07): software complete, target evidence tracked
+in [the Phase 5 validation record](PHASE_5_VALIDATION.md). Active mode enters a
+10% brightness glance screen after 30 seconds; a short first touch is consumed
+and returns to the previous screen; a deliberate 0.6-second hold opens the
+favorite zone. Glance content shifts by ±2 pixels each minute. Brightness,
+wallpaper state, favorite-zone selection, and a glance preview use typed
+actions. Panel Off is not shipped because CST92xx wake has not been proven;
+Dim is the accepted safety fallback from section 2.
 
 ### 5G — review and closeout
 

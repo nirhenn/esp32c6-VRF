@@ -28,6 +28,8 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
 - [Phase 5 production UI plan](PHASE_5_PRODUCTION_UI_PLAN.md) — accepted design
   decisions, bounded UI architecture, delivery slices, security review, target
   hardware validation, and exit criteria.
+- [Phase 5 validation record](PHASE_5_VALIDATION.md) — reproducible software,
+  security, image, rollback, and target-hardware evidence for UI closeout.
 - [CCM15 protocol provenance](CCM15_PROTOCOL_PROVENANCE.md) — pinned upstream
   behavioral reference, dialect boundary, and physical-validation limits.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,

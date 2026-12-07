@@ -20,6 +20,7 @@ set(app_private_requirements
         app_update
         nvs_flash
         spiffs
+        espressif__esp_lv_decoder
         esp-zigbee-lib
         esp_coex)
 list(APPEND app_private_requirements zone_core ui_core)
@@ -47,6 +48,9 @@ else()
         PRIV_INCLUDE_DIRS ${app_private_include_dirs}
         PRIV_REQUIRES ${app_private_requirements})
 endif()
+
+spiffs_create_partition_image(storage "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+                              FLASH_IN_PROJECT)
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
     # CHIP generates build-configuration headers into its component build

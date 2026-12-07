@@ -9,6 +9,7 @@
 #include <esp_ota_ops.h>
 #include <esp_spiffs.h>
 #include <esp_system.h>
+#include <esp_lv_decoder.h>
 
 #include "lvgl_bsp.h"
 #include "lvgl.h"
@@ -32,6 +33,77 @@ I2cMasterBus user_i2cbus(7,8,0); //scl,sda,i2c_port
 DisplayPort *user_display = NULL;
 
 namespace {
+
+lv_fs_drv_t g_asset_fs_driver{};
+esp_lv_decoder_handle_t g_image_decoder = nullptr;
+
+void *AssetOpen(lv_fs_drv_t *, const char *path, lv_fs_mode_t mode)
+{
+    if (path == nullptr || mode != LV_FS_MODE_RD) return nullptr;
+    char full_path[160]{};
+    if (snprintf(full_path, sizeof(full_path), "/assets/%s", path) <= 0) {
+        return nullptr;
+    }
+    return fopen(full_path, "rb");
+}
+
+lv_fs_res_t AssetClose(lv_fs_drv_t *, void *file)
+{
+    return file != nullptr && fclose(static_cast<FILE *>(file)) == 0
+               ? LV_FS_RES_OK : LV_FS_RES_FS_ERR;
+}
+
+lv_fs_res_t AssetRead(lv_fs_drv_t *, void *file, void *buffer,
+                      uint32_t bytes_to_read, uint32_t *bytes_read)
+{
+    if (file == nullptr || buffer == nullptr || bytes_read == nullptr) {
+        return LV_FS_RES_INV_PARAM;
+    }
+    *bytes_read = fread(buffer, 1, bytes_to_read, static_cast<FILE *>(file));
+    return ferror(static_cast<FILE *>(file)) == 0 ? LV_FS_RES_OK
+                                                  : LV_FS_RES_FS_ERR;
+}
+
+lv_fs_res_t AssetSeek(lv_fs_drv_t *, void *file, uint32_t position,
+                      lv_fs_whence_t whence)
+{
+    if (file == nullptr) return LV_FS_RES_INV_PARAM;
+    const int origin = whence == LV_FS_SEEK_CUR
+                           ? SEEK_CUR
+                           : (whence == LV_FS_SEEK_END ? SEEK_END : SEEK_SET);
+    return fseek(static_cast<FILE *>(file), position, origin) == 0
+               ? LV_FS_RES_OK : LV_FS_RES_FS_ERR;
+}
+
+lv_fs_res_t AssetTell(lv_fs_drv_t *, void *file, uint32_t *position)
+{
+    if (file == nullptr || position == nullptr) return LV_FS_RES_INV_PARAM;
+    const long result = ftell(static_cast<FILE *>(file));
+    if (result < 0) return LV_FS_RES_FS_ERR;
+    *position = static_cast<uint32_t>(result);
+    return LV_FS_RES_OK;
+}
+
+esp_err_t InitializeUiAssets()
+{
+    const esp_vfs_spiffs_conf_t configuration{
+        .base_path = "/assets",
+        .partition_label = "storage",
+        .max_files = 2,
+        .format_if_mount_failed = false,
+    };
+    esp_err_t result = esp_vfs_spiffs_register(&configuration);
+    if (result != ESP_OK) return result;
+    lv_fs_drv_init(&g_asset_fs_driver);
+    g_asset_fs_driver.letter = 'A';
+    g_asset_fs_driver.open_cb = AssetOpen;
+    g_asset_fs_driver.close_cb = AssetClose;
+    g_asset_fs_driver.read_cb = AssetRead;
+    g_asset_fs_driver.seek_cb = AssetSeek;
+    g_asset_fs_driver.tell_cb = AssetTell;
+    lv_fs_drv_register(&g_asset_fs_driver);
+    return esp_lv_decoder_init(&g_image_decoder);
+}
 
 void UpdateTelemetryUi(const SystemTelemetrySnapshot &snapshot)
 {
@@ -125,6 +197,14 @@ extern "C" void app_main(void)
                  esp_err_to_name(lvgl_init_err));
         HandleStartupFailure("LVGL initialization", lvgl_init_err, pending_ota);
         return;
+    }
+    if (Lvgl_lock(pdMS_TO_TICKS(1000)) == ESP_OK) {
+        const esp_err_t assets_result = InitializeUiAssets();
+        Lvgl_unlock();
+        if (assets_result != ESP_OK) {
+            ESP_LOGW(TAG, "UI wallpaper unavailable: %s",
+                     esp_err_to_name(assets_result));
+        }
     }
 
 #if !CONFIG_APP_PROFILE_ZIGBEE_MATTER

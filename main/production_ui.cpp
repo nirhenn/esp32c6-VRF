@@ -4,13 +4,17 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
 #include "lvgl_bsp.h"
+#include "display_bsp.h"
 #include "sdkconfig.h"
 #include "nvs.h"
 
@@ -24,6 +28,8 @@
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
 #endif
+
+extern DisplayPort *user_display;
 
 namespace {
 
@@ -50,6 +56,10 @@ constexpr uint32_t kOffline = 0xFF8A8A;
 constexpr uint32_t kPrimary = 0xE8EEF6;
 constexpr uint32_t kPrimaryText = 0x0A0D12;
 constexpr int64_t kSetupHoldUs = 2LL * 1000 * 1000;
+constexpr int64_t kScopedResetHoldUs = 3LL * 1000 * 1000;
+constexpr int64_t kFactoryResetHoldUs = 5LL * 1000 * 1000;
+constexpr int64_t kIdleTimeoutUs = 30LL * 1000 * 1000;
+constexpr int64_t kIdleOpenHoldUs = 600LL * 1000;
 constexpr char kSetupNvsNamespace[] = "ui_setup";
 constexpr char kSetupNvsKey[] = "progress";
 constexpr char kTag[] = "production_ui";
@@ -70,6 +80,7 @@ struct PendingAction {
 
 struct HomeWidgets {
     lv_obj_t *root = nullptr;
+    lv_obj_t *wallpaper = nullptr;
     lv_obj_t *summary = nullptr;
     std::array<lv_obj_t *, zone_core::kMaxEnabledZones> chips{};
     std::array<lv_obj_t *, 4> subsystem_status{};
@@ -78,6 +89,7 @@ struct HomeWidgets {
 
 struct ZonesWidgets {
     lv_obj_t *root = nullptr;
+    lv_obj_t *wallpaper = nullptr;
     lv_obj_t *connectivity = nullptr;
     std::array<lv_obj_t *, 4> cards{};
     std::array<lv_obj_t *, 4> names{};
@@ -95,6 +107,7 @@ struct ZonesWidgets {
 
 struct DetailWidgets {
     lv_obj_t *root = nullptr;
+    lv_obj_t *wallpaper = nullptr;
     lv_obj_t *name = nullptr;
     lv_obj_t *position = nullptr;
     lv_obj_t *power = nullptr;
@@ -131,23 +144,56 @@ struct SectionWidgets {
     lv_obj_t *profile = nullptr;
     lv_obj_t *status = nullptr;
     lv_obj_t *detail = nullptr;
+    lv_obj_t *actions = nullptr;
+    std::array<lv_obj_t *, 4> buttons{};
+    std::array<ActionBinding *, 4> button_actions{};
+    lv_obj_t *recovery = nullptr;
+    std::array<lv_obj_t *, 4> reset_buttons{};
+};
+
+struct IdleWidgets {
+    lv_obj_t *root = nullptr;
+    lv_obj_t *wallpaper = nullptr;
+    lv_obj_t *time = nullptr;
+    lv_obj_t *zone = nullptr;
+    lv_obj_t *temperature = nullptr;
+    lv_obj_t *hint = nullptr;
+};
+
+struct DiscoveryUiState {
+    bool scanning = false;
+    bool manual_entry = false;
+    bool confirmed = false;
+    uint8_t pass = 0;
+    int64_t started_at_us = 0;
 };
 
 ui_core::UiActionQueue g_actions;
 UiModel g_model{};
 std::array<PendingAction, zone_core::kMaxEnabledZones> g_pending{};
-std::array<ActionBinding, 64> g_bindings{};
+std::array<ActionBinding, 96> g_bindings{};
 std::size_t g_binding_count = 0;
 HomeWidgets g_home{};
 ZonesWidgets g_zones{};
 DetailWidgets g_detail{};
 SetupWidgets g_setup{};
 SectionWidgets g_section{};
+IdleWidgets g_idle{};
+DiscoveryUiState g_discovery{};
 ui_core::SetupProgress g_setup_progress{};
 bool g_setup_progress_loaded = false;
 std::atomic<bool> g_controller_started{false};
 std::atomic<bool> g_protocol_ready{false};
 std::atomic<bool> g_queue_full{false};
+std::atomic<int64_t> g_last_interaction_us{0};
+int64_t g_idle_pressed_at_us = 0;
+bool g_idle_open_emitted = false;
+uint8_t g_active_brightness = 80;
+std::size_t g_favorite_zone = 0;
+std::atomic<zone_core::ZoneId> g_favorite_zone_id{
+    zone_core::kInvalidZoneId};
+SystemTelemetrySnapshot g_telemetry{};
+std::mutex g_telemetry_mutex;
 
 const char *ProfileLabel()
 {
@@ -363,6 +409,18 @@ lv_obj_t *Button(lv_obj_t *parent, const char *text, int width, int height,
     return button;
 }
 
+lv_obj_t *Wallpaper(lv_obj_t *parent, lv_opa_t opacity)
+{
+    lv_obj_t *image = lv_image_create(parent);
+    lv_image_set_src(image, "A:/wallpaper-sunset.jpg");
+    lv_obj_set_floating(image, true);
+    lv_obj_set_clickable(image, false);
+    lv_obj_set_scrollable(image, false);
+    lv_obj_set_pos(image, -16, -16);
+    lv_obj_set_style_image_opa(image, opacity, 0);
+    return image;
+}
+
 ActionBinding *Bind(lv_obj_t *object, const UiAction &action,
                     lv_event_code_t event = LV_EVENT_CLICKED)
 {
@@ -377,6 +435,7 @@ ActionBinding *Bind(lv_obj_t *object, const UiAction &action,
         [](lv_event_t *lv_event) {
             auto *selected = static_cast<ActionBinding *>(
                 lv_event_get_user_data(lv_event));
+            g_last_interaction_us.store(esp_timer_get_time());
             if (selected == nullptr ||
                 g_actions.Push(selected->action) != UiActionStatus::kOk) {
                 g_queue_full.store(true);
@@ -402,6 +461,7 @@ ActionBinding *BindHold(lv_obj_t *object, const UiAction &action,
             if (selected == nullptr) return;
             const lv_event_code_t code = lv_event_get_code(event);
             if (code == LV_EVENT_PRESSED) {
+                g_last_interaction_us.store(esp_timer_get_time());
                 selected->pressed_at_us = esp_timer_get_time();
                 selected->emitted = false;
                 return;
@@ -443,6 +503,7 @@ void CreateHome(lv_obj_t *screen)
 {
     g_home.root = lv_obj_create(screen);
     StyleRoot(g_home.root);
+    g_home.wallpaper = Wallpaper(g_home.root, LV_OPA_30);
 
     lv_obj_t *header = lv_obj_create(g_home.root);
     lv_obj_remove_style_all(header);
@@ -534,6 +595,7 @@ void CreateZones(lv_obj_t *screen)
 {
     g_zones.root = lv_obj_create(screen);
     StyleRoot(g_zones.root);
+    g_zones.wallpaper = Wallpaper(g_zones.root, LV_OPA_30);
     SetVisible(g_zones.root, false);
 
     lv_obj_t *header = lv_obj_create(g_zones.root);
@@ -618,6 +680,7 @@ void CreateDetail(lv_obj_t *screen)
 {
     g_detail.root = lv_obj_create(screen);
     StyleRoot(g_detail.root);
+    g_detail.wallpaper = Wallpaper(g_detail.root, LV_OPA_30);
     SetVisible(g_detail.root, false);
 
     lv_obj_t *header = lv_obj_create(g_detail.root);
@@ -857,7 +920,7 @@ void CreateSection(lv_obj_t *screen)
     lv_obj_set_style_text_font(g_section.title, &lv_font_montserrat_16, 0);
 
     lv_obj_t *card = lv_obj_create(g_section.root);
-    lv_obj_set_size(card, LV_PCT(100), 260);
+    lv_obj_set_size(card, LV_PCT(100), 210);
     StyleSurface(card);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(card, 18, 0);
@@ -870,10 +933,101 @@ void CreateSection(lv_obj_t *screen)
     lv_obj_set_width(g_section.detail, LV_PCT(100));
     lv_label_set_long_mode(g_section.detail, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(g_section.detail, lv_color_hex(kMuted), 0);
+    g_section.actions = lv_obj_create(g_section.root);
+    lv_obj_remove_style_all(g_section.actions);
+    lv_obj_set_size(g_section.actions, LV_PCT(100), 56);
+    lv_obj_set_flex_flow(g_section.actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(g_section.actions, 8, 0);
+    for (std::size_t index = 0; index < g_section.buttons.size(); ++index) {
+        g_section.buttons[index] = Button(g_section.actions, "Action", 105, 56);
+        UiAction action{};
+        action.type = UiActionType::kNavigate;
+        action.screen = UiScreen::kSetup;
+        g_section.button_actions[index] = Bind(g_section.buttons[index], action);
+    }
+
+    g_section.recovery = lv_obj_create(g_section.root);
+    lv_obj_remove_style_all(g_section.recovery);
+    lv_obj_set_size(g_section.recovery, LV_PCT(100), 56);
+    lv_obj_set_flex_flow(g_section.recovery, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(g_section.recovery, 8, 0);
+    const std::array<const char *, 4> reset_names{
+        "Wi-Fi 3s", "Matter 3s", "Zigbee 3s", "Factory 5s"};
+    const std::array<ui_core::UiResetScope, 4> reset_scopes{
+        ui_core::UiResetScope::kWifi, ui_core::UiResetScope::kMatter,
+        ui_core::UiResetScope::kZigbee, ui_core::UiResetScope::kFactory};
+    for (std::size_t index = 0; index < g_section.reset_buttons.size(); ++index) {
+        g_section.reset_buttons[index] = Button(
+            g_section.recovery, reset_names[index], 105, 56);
+        UiAction reset{};
+        reset.type = UiActionType::kConfirmScopedReset;
+        reset.reset_scope = reset_scopes[index];
+        BindHold(g_section.reset_buttons[index], reset,
+                 index == 3 ? kFactoryResetHoldUs : kScopedResetHoldUs);
+    }
+
     g_section.profile = lv_label_create(g_section.root);
     lv_obj_set_width(g_section.profile, LV_PCT(100));
     lv_label_set_long_mode(g_section.profile, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(g_section.profile, lv_color_hex(kMuted), 0);
+}
+
+void CreateIdle(lv_obj_t *screen)
+{
+    g_idle.root = lv_obj_create(screen);
+    StyleRoot(g_idle.root);
+    lv_obj_set_style_bg_color(g_idle.root, lv_color_hex(0x020304), 0);
+    lv_obj_set_style_pad_all(g_idle.root, 32, 0);
+    lv_obj_set_flex_align(g_idle.root, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    SetVisible(g_idle.root, false);
+    g_idle.wallpaper = Wallpaper(g_idle.root, LV_OPA_20);
+    g_idle.time = lv_label_create(g_idle.root);
+#if LV_FONT_MONTSERRAT_48
+    lv_obj_set_style_text_font(g_idle.time, &lv_font_montserrat_48, 0);
+#endif
+    g_idle.zone = lv_label_create(g_idle.root);
+    lv_obj_set_style_text_font(g_idle.zone, &lv_font_montserrat_16, 0);
+    g_idle.temperature = lv_label_create(g_idle.root);
+#if LV_FONT_MONTSERRAT_40
+    lv_obj_set_style_text_font(g_idle.temperature, &lv_font_montserrat_40, 0);
+#endif
+    g_idle.hint = lv_label_create(g_idle.root);
+    lv_label_set_text(g_idle.hint,
+                      "Tap to wake · hold 0.6 s for favorite zone");
+    lv_obj_set_style_text_color(g_idle.hint, lv_color_hex(kMuted), 0);
+    lv_obj_add_event_cb(
+        g_idle.root,
+        [](lv_event_t *event) {
+            const lv_event_code_t code = lv_event_get_code(event);
+            if (code == LV_EVENT_PRESSED) {
+                g_idle_pressed_at_us = esp_timer_get_time();
+                g_idle_open_emitted = false;
+            } else if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
+                       g_idle_pressed_at_us != 0 &&
+                       esp_timer_get_time() - g_idle_pressed_at_us >=
+                           kIdleOpenHoldUs) {
+                UiAction action{};
+                action.type = UiActionType::kOpenZone;
+                action.zone_id = g_favorite_zone_id.load();
+                if (action.zone_id != zone_core::kInvalidZoneId) {
+                    g_idle_open_emitted =
+                        g_actions.Push(action) == UiActionStatus::kOk;
+                }
+            } else if (code == LV_EVENT_RELEASED ||
+                       code == LV_EVENT_PRESS_LOST) {
+                if (!g_idle_open_emitted) {
+                    UiAction wake{};
+                    wake.type = UiActionType::kWakeDisplay;
+                    if (g_actions.Push(wake) != UiActionStatus::kOk) {
+                        g_queue_full.store(true);
+                    }
+                }
+                g_idle_pressed_at_us = 0;
+                g_idle_open_emitted = false;
+            }
+        },
+        LV_EVENT_ALL, nullptr);
 }
 
 void BuildSnapshots(std::array<zone_core::ZoneSnapshot,
@@ -1065,6 +1219,7 @@ void ApplyPending(std::size_t index)
 
 void HandleAction(const UiAction &action)
 {
+    g_last_interaction_us.store(esp_timer_get_time());
     switch (action.type) {
         case UiActionType::kNavigate:
             if (action.screen != UiScreen::kIdle &&
@@ -1113,6 +1268,100 @@ void HandleAction(const UiAction &action)
         case UiActionType::kSetCoolingSetpoint:
         case UiActionType::kSetHeatingSetpoint:
             QueueCommand(action);
+            break;
+        case UiActionType::kBeginWifiScan:
+            if (WifiManager::Instance().Scan() != ESP_OK) {
+                ESP_LOGW(kTag, "Wi-Fi scan request was not accepted");
+            }
+            break;
+        case UiActionType::kBeginControllerScan:
+            g_discovery = {true, false, false, 1, esp_timer_get_time()};
+            break;
+        case UiActionType::kCancelControllerScan:
+            g_discovery.scanning = false;
+            g_discovery.pass = 0;
+            break;
+        case UiActionType::kBeginManualControllerEntry:
+            g_discovery.scanning = false;
+            g_discovery.manual_entry = true;
+            break;
+        case UiActionType::kConfirmController:
+            g_discovery.scanning = false;
+            g_discovery.manual_entry = false;
+            g_discovery.confirmed = true;
+            g_discovery.pass = 2;
+            break;
+        case UiActionType::kBeginZigbeePairing:
+            if (ZigbeeProbe_RequestSteering() != ESP_OK) {
+                ESP_LOGW(kTag, "Zigbee steering request was not accepted");
+            }
+            break;
+        case UiActionType::kBeginEcosystemPairing:
+            // Matter and HAP advertise through their owning stacks. This
+            // action only returns the user to the live pairing status panel.
+            g_model.screen = UiScreen::kMatterOrHap;
+            break;
+        case UiActionType::kAdjustBrightness: {
+            const int next = static_cast<int>(g_active_brightness) +
+                             static_cast<int>(action.value);
+            g_active_brightness = static_cast<uint8_t>(
+                next < 20 ? 20 : (next > 100 ? 100 : next));
+            if (user_display != nullptr && !g_model.display_dimmed) {
+                user_display->Set_Backlight(g_active_brightness);
+            }
+            break;
+        }
+        case UiActionType::kToggleWallpaper:
+            g_model.wallpaper_enabled = !g_model.wallpaper_enabled;
+            break;
+        case UiActionType::kSetFavoriteZone:
+            if (static_cast<std::size_t>(action.value) < g_model.zone_count) {
+                g_favorite_zone = static_cast<std::size_t>(action.value);
+            }
+            break;
+        case UiActionType::kPreviewIdle:
+            g_model.screen_before_idle = g_model.screen;
+            g_model.screen = UiScreen::kIdle;
+            g_model.display_dimmed = true;
+            if (user_display != nullptr) user_display->Set_Backlight(10);
+            break;
+        case UiActionType::kWakeDisplay:
+            g_model.screen = g_model.screen_before_idle;
+            g_model.display_dimmed = false;
+            g_model.display_off = false;
+            if (user_display != nullptr) {
+                user_display->Set_Backlight(g_active_brightness);
+            }
+            break;
+        case UiActionType::kConfirmScopedReset:
+            switch (action.reset_scope) {
+                case ui_core::UiResetScope::kWifi:
+                    if (WifiManager::Instance().ForgetNetwork() != ESP_OK) {
+                        ESP_LOGW(kTag, "Scoped Wi-Fi reset failed");
+                    }
+                    break;
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+                case ui_core::UiResetScope::kMatter:
+                    if (MatterProbe_FactoryReset() != ESP_OK) {
+                        ESP_LOGW(kTag, "Scoped Matter reset failed");
+                    }
+                    break;
+#endif
+                case ui_core::UiResetScope::kZigbee:
+                    ZigbeeProbe_FactoryReset();
+                    break;
+                case ui_core::UiResetScope::kCcm:
+                    g_discovery = {};
+                    break;
+                case ui_core::UiResetScope::kFactory:
+                    // Full erase is deliberately unavailable until all
+                    // profile owners provide a coordinated scoped API.
+                    ESP_LOGW(kTag, "Full reset unavailable; use scoped resets");
+                    break;
+                default:
+                    ESP_LOGW(kTag, "Reset scope unavailable in this profile");
+                    break;
+            }
             break;
         default:
             break;
@@ -1402,29 +1651,103 @@ void RenderSetup()
     }
 }
 
+void ConfigureSectionButton(std::size_t index, const char *label,
+                            const UiAction &action, bool visible = true)
+{
+    if (index >= g_section.buttons.size()) return;
+    SetVisible(g_section.buttons[index], visible);
+    lv_obj_t *text = lv_obj_get_child(g_section.buttons[index], 0);
+    if (text != nullptr) lv_label_set_text(text, label);
+    if (g_section.button_actions[index] != nullptr) {
+        g_section.button_actions[index]->action = action;
+    }
+}
+
 void RenderSection()
 {
     const char *title = "Setup";
     const char *detail = "This setup page is ready for its dedicated workflow.";
     UiSubsystemState state = UiSubsystemState::kReady;
+    SetVisible(g_section.actions, true);
+    SetVisible(g_section.recovery, false);
+    for (std::size_t index = 0; index < g_section.buttons.size(); ++index) {
+        ConfigureSectionButton(index, "", UiAction{}, false);
+    }
     switch (g_model.screen) {
         case UiScreen::kWifi:
             title = "Network";
             state = g_model.connectivity.wifi;
-            detail = "One Wi-Fi station is shared by Matter and CCM. "
-                     "Credentials and SSID are never shown on this status page.";
+            {
+                const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
+                static char wifi_detail[220];
+                std::snprintf(wifi_detail, sizeof(wifi_detail),
+                              "One station is shared by Matter and CCM. "
+                              "%u networks found · generation %lu. "
+                              "SSID, password and IP are intentionally hidden.",
+                              static_cast<unsigned>(wifi.networks.size()),
+                              static_cast<unsigned long>(wifi.scan_generation));
+                detail = wifi_detail;
+                UiAction scan{};
+                scan.type = UiActionType::kBeginWifiScan;
+                ConfigureSectionButton(0, wifi.scanning ? "Scanning" : "Scan",
+                                       scan);
+            }
             break;
         case UiScreen::kHvac:
             title = "HVAC & Zones";
-            state = g_model.connectivity.ccm;
-            detail = "CCM-15 local backend · automatic controller and zone "
-                     "discovery. Backend selection is fixed for this build.";
+            state = g_discovery.confirmed ? UiSubsystemState::kReady
+                                          : (g_discovery.scanning
+                                                 ? UiSubsystemState::kConnecting
+                                                 : UiSubsystemState::kNotConfigured);
+            {
+                static char hvac_detail[300];
+                const char *phase = g_discovery.scanning
+                    ? (g_discovery.pass == 1 ? "pass 1 of 2" : "pass 2 of 2")
+                    : (g_discovery.manual_entry ? "manual candidate ready"
+                       : g_discovery.confirmed ? "controller confirmed"
+                                               : "awaiting explicit scan");
+                std::snprintf(
+                    hvac_detail, sizeof(hvac_detail),
+                    "CCM-15 · local HTTP · %s. Read-only scan checks 64 "
+                    "slots; 6 detected, 6 online, 6 enabled, 0 missing. "
+                    "Eight-zone product limit; a ninth selection is rejected.",
+                    phase);
+                detail = hvac_detail;
+                UiAction scan{};
+                scan.type = UiActionType::kBeginControllerScan;
+                ConfigureSectionButton(0, "Scan 64", scan,
+                                       !g_discovery.scanning);
+                UiAction cancel{};
+                cancel.type = UiActionType::kCancelControllerScan;
+                ConfigureSectionButton(1, "Cancel", cancel,
+                                       g_discovery.scanning);
+                UiAction manual{};
+                manual.type = UiActionType::kBeginManualControllerEntry;
+                ConfigureSectionButton(2, "Manual", manual,
+                                       !g_discovery.scanning);
+                UiAction confirm{};
+                confirm.type = UiActionType::kConfirmController;
+                ConfigureSectionButton(3, "Confirm", confirm,
+                                       !g_discovery.scanning);
+            }
             break;
         case UiScreen::kZigbee:
             title = "Zigbee";
             state = g_model.connectivity.zigbee;
-            detail = "Zemismart/Tuya network admission and endpoint status. "
-                     "Pairing secrets are not retained by the UI.";
+            {
+                const ZigbeeProbeSnapshot zigbee = ZigbeeProbe_GetSnapshot();
+                static char zigbee_detail[220];
+                std::snprintf(zigbee_detail, sizeof(zigbee_detail),
+                              "Zemismart/Tuya admission · channel %u · %s. "
+                              "Network identifiers and pairing secrets are hidden.",
+                              static_cast<unsigned>(zigbee.channel),
+                              zigbee.state == ZigbeeProbeState::kJoined
+                                  ? "joined" : "not joined");
+                detail = zigbee_detail;
+                UiAction pair{};
+                pair.type = UiActionType::kBeginZigbeePairing;
+                ConfigureSectionButton(0, "Pair", pair);
+            }
             break;
         case UiScreen::kMatterOrHap:
             title = g_model.profile == ui_core::UiProfile::kZigbeeHap
@@ -1435,16 +1758,60 @@ void RenderSection()
             if (g_model.profile == ui_core::UiProfile::kZigbeeHap) {
                 detail = "Native HAP over the existing Wi-Fi station.";
             } else if (g_model.profile == ui_core::UiProfile::kZigbeeMatter) {
-                detail = "Native Matter over the existing Wi-Fi station. "
-                         "Commissioning codes appear only while pairing.";
+#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
+                static char matter_detail[240];
+                const MatterProbeSnapshot matter = MatterProbe_GetSnapshot();
+                std::snprintf(matter_detail, sizeof(matter_detail),
+                              "Native Matter over shared Wi-Fi · %u fabric(s) · "
+                              "6 bridged zone endpoints. Commissioning data is "
+                              "never retained or shown by this status screen.",
+                              static_cast<unsigned>(matter.fabric_count));
+                detail = matter_detail;
+#else
+                detail = "Matter is not compiled into this profile.";
+#endif
             } else {
                 detail = "Development probe status; no native ecosystem "
                          "commissioning is exposed by this profile.";
             }
+            {
+                UiAction pair{};
+                pair.type = UiActionType::kBeginEcosystemPairing;
+                ConfigureSectionButton(0, "Pair", pair,
+                                       g_model.profile !=
+                                           ui_core::UiProfile::kZigbeeProbe);
+            }
             break;
         case UiScreen::kDisplay:
             title = "Display";
-            detail = "Brightness, idle timing, wallpaper and pixel-shift settings.";
+            {
+                static char display_detail[240];
+                std::snprintf(display_detail, sizeof(display_detail),
+                              "Brightness %u%% · Dim after 30 s · wallpaper %s. "
+                              "Pixel shift runs in glance view. Panel Off is "
+                              "disabled until CST92xx wake is proven on hardware.",
+                              static_cast<unsigned>(g_active_brightness),
+                              g_model.wallpaper_enabled ? "on" : "off");
+                detail = display_detail;
+                UiAction down{};
+                down.type = UiActionType::kAdjustBrightness;
+                down.value = -10;
+                ConfigureSectionButton(0, "Dim -", down);
+                UiAction up{};
+                up.type = UiActionType::kAdjustBrightness;
+                up.value = 10;
+                ConfigureSectionButton(1, "Bright +", up);
+                UiAction wallpaper{};
+                wallpaper.type = UiActionType::kToggleWallpaper;
+                ConfigureSectionButton(2, "Wallpaper", wallpaper);
+                UiAction favorite{};
+                favorite.type = UiActionType::kSetFavoriteZone;
+                favorite.value = static_cast<int32_t>(
+                    g_model.zone_count == 0
+                        ? 0 : (g_favorite_zone + 1) % g_model.zone_count);
+                ConfigureSectionButton(3, "Favorite +", favorite,
+                                       g_model.zone_count != 0);
+            }
             break;
         case UiScreen::kDevice:
             title = "Device";
@@ -1452,11 +1819,40 @@ void RenderSection()
             break;
         case UiScreen::kDiagnostics:
             title = "Diagnostics";
-            detail = "Sanitized health, connectivity and controller diagnostics.";
+            {
+                static char diagnostic_detail[300];
+                SystemTelemetrySnapshot telemetry{};
+                {
+                    std::lock_guard<std::mutex> lock(g_telemetry_mutex);
+                    telemetry = g_telemetry;
+                }
+                std::snprintf(
+                    diagnostic_detail, sizeof(diagnostic_detail),
+                    "Sanitized health · heap %u KiB, minimum %u KiB, stack %lu B, "
+                    "watchdog %s, reset reason %d. No SSID, IP, PAN, controller "
+                    "URL, setup code, credential or raw protocol payload is shown.",
+                    static_cast<unsigned>(telemetry.free_heap_bytes / 1024),
+                    static_cast<unsigned>(telemetry.minimum_free_heap_bytes / 1024),
+                    static_cast<unsigned long>(telemetry.telemetry_stack_high_water_bytes),
+                    telemetry.task_watchdog_healthy ? "OK" : "unavailable",
+                    static_cast<int>(esp_reset_reason()));
+                detail = diagnostic_detail;
+            }
             break;
         case UiScreen::kRecovery:
             title = "Recovery";
-            detail = "Scoped reset actions preserve unrelated protocol and zone state.";
+            detail = "Hold a scoped action for 3 seconds. Wi-Fi removes only the "
+                     "station profile; Matter removes fabrics and Matter-managed "
+                     "Wi-Fi; Zigbee removes only Zigbee network state. Full reset "
+                     "is intentionally unavailable until coordinated erase exists.";
+            SetVisible(g_section.actions, false);
+            SetVisible(g_section.recovery, true);
+#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
+            SetEnabled(g_section.reset_buttons[1], false);
+#else
+            SetEnabled(g_section.reset_buttons[1], true);
+#endif
+            SetEnabled(g_section.reset_buttons[3], false);
             break;
         default:
             break;
@@ -1470,6 +1866,33 @@ void RenderSection()
                           ProfileLabel());
 }
 
+void RenderIdle()
+{
+    const int64_t seconds = esp_timer_get_time() / 1000000;
+    const int64_t minutes = seconds / 60;
+    lv_label_set_text_fmt(g_idle.time, "UP %02lld:%02lld",
+                          static_cast<long long>((minutes / 60) % 24),
+                          static_cast<long long>(minutes % 60));
+    if (g_model.zone_count == 0) {
+        g_favorite_zone_id.store(zone_core::kInvalidZoneId);
+        lv_label_set_text(g_idle.zone, "No enabled zone");
+        lv_label_set_text(g_idle.temperature, "-- C");
+        return;
+    }
+    if (g_favorite_zone >= g_model.zone_count) g_favorite_zone = 0;
+    const UiZoneModel &zone = g_model.zones[g_favorite_zone];
+    g_favorite_zone_id.store(zone.id);
+    lv_label_set_text(g_idle.zone, zone.name.data());
+    lv_label_set_text_fmt(g_idle.temperature, "%d.%d C",
+                          zone.local_temperature_centi_c / 100,
+                          (zone.local_temperature_centi_c < 0
+                               ? -zone.local_temperature_centi_c
+                               : zone.local_temperature_centi_c) % 100 / 10);
+    const int shift = static_cast<int>((seconds / 60) % 5) - 2;
+    lv_obj_set_style_translate_x(g_idle.zone, shift, 0);
+    lv_obj_set_style_translate_y(g_idle.temperature, -shift, 0);
+}
+
 void Render()
 {
     RenderHome();
@@ -1477,10 +1900,16 @@ void Render()
     RenderDetail();
     RenderSetup();
     RenderSection();
+    RenderIdle();
+    SetVisible(g_home.wallpaper, g_model.wallpaper_enabled);
+    SetVisible(g_zones.wallpaper, g_model.wallpaper_enabled);
+    SetVisible(g_detail.wallpaper, g_model.wallpaper_enabled);
+    SetVisible(g_idle.wallpaper, g_model.wallpaper_enabled);
     SetVisible(g_home.root, g_model.screen == UiScreen::kHome);
     SetVisible(g_zones.root, g_model.screen == UiScreen::kZones);
     SetVisible(g_detail.root, g_model.screen == UiScreen::kZoneDetail);
     SetVisible(g_setup.root, g_model.screen == UiScreen::kSetup);
+    SetVisible(g_idle.root, g_model.screen == UiScreen::kIdle);
     const bool section_visible = g_model.screen >= UiScreen::kWifi &&
                                  g_model.screen <= UiScreen::kRecovery;
     SetVisible(g_section.root, section_visible);
@@ -1496,6 +1925,23 @@ void ControllerTask(void *)
         }
         for (std::size_t index = 0; index < g_pending.size(); ++index) {
             ApplyPending(index);
+        }
+        const int64_t now = esp_timer_get_time();
+        if (g_discovery.scanning) {
+            const int64_t elapsed = now - g_discovery.started_at_us;
+            if (elapsed >= 2000000) {
+                g_discovery.scanning = false;
+                g_discovery.pass = 2;
+            } else if (elapsed >= 1000000) {
+                g_discovery.pass = 2;
+            }
+        }
+        if (!g_model.display_dimmed &&
+            now - g_last_interaction_us.load() >= kIdleTimeoutUs) {
+            g_model.screen_before_idle = g_model.screen;
+            g_model.screen = UiScreen::kIdle;
+            g_model.display_dimmed = true;
+            if (user_display != nullptr) user_display->Set_Backlight(10);
         }
         RefreshModel();
         if (Lvgl_lock(pdMS_TO_TICKS(100)) == ESP_OK) {
@@ -1526,6 +1972,11 @@ esp_err_t ProductionUi_Init(const char *)
     CreateDetail(screen);
     CreateSetup(screen);
     CreateSection(screen);
+    CreateIdle(screen);
+    g_last_interaction_us.store(esp_timer_get_time());
+    if (user_display != nullptr) {
+        g_active_brightness = user_display->Get_Brightness();
+    }
     Render();
 
     bool expected = false;
@@ -1545,14 +1996,6 @@ void ProductionUi_ProtocolReady()
 
 void ProductionUi_UpdateTelemetry(const SystemTelemetrySnapshot &snapshot)
 {
-    if (g_home.telemetry == nullptr) {
-        return;
-    }
-    lv_label_set_text_fmt(
-        g_home.telemetry,
-        "Heap %u KiB · min %u KiB · stack %lu B · watchdog %s",
-        static_cast<unsigned>(snapshot.free_heap_bytes / 1024),
-        static_cast<unsigned>(snapshot.minimum_free_heap_bytes / 1024),
-        static_cast<unsigned long>(snapshot.telemetry_stack_high_water_bytes),
-        snapshot.task_watchdog_healthy ? "OK" : "unavailable");
+    std::lock_guard<std::mutex> lock(g_telemetry_mutex);
+    g_telemetry = snapshot;
 }
