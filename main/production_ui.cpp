@@ -160,6 +160,16 @@ struct IdleWidgets {
     lv_obj_t *hint = nullptr;
 };
 
+enum class ActiveView : uint8_t {
+    kNone = 0,
+    kHome,
+    kZones,
+    kDetail,
+    kIdle,
+    kSetup,
+    kSection,
+};
+
 struct DiscoveryUiState {
     bool scanning = false;
     bool manual_entry = false;
@@ -179,6 +189,7 @@ DetailWidgets g_detail{};
 SetupWidgets g_setup{};
 SectionWidgets g_section{};
 IdleWidgets g_idle{};
+ActiveView g_active_view = ActiveView::kNone;
 DiscoveryUiState g_discovery{};
 ui_core::SetupProgress g_setup_progress{};
 bool g_setup_progress_loaded = false;
@@ -1028,6 +1039,85 @@ void CreateIdle(lv_obj_t *screen)
             }
         },
         LV_EVENT_ALL, nullptr);
+}
+
+ActiveView ViewForScreen(UiScreen screen)
+{
+    switch (screen) {
+        case UiScreen::kHome: return ActiveView::kHome;
+        case UiScreen::kZones: return ActiveView::kZones;
+        case UiScreen::kZoneDetail: return ActiveView::kDetail;
+        case UiScreen::kIdle: return ActiveView::kIdle;
+        case UiScreen::kSetup: return ActiveView::kSetup;
+        case UiScreen::kWifi:
+        case UiScreen::kHvac:
+        case UiScreen::kZigbee:
+        case UiScreen::kMatterOrHap:
+        case UiScreen::kDisplay:
+        case UiScreen::kDevice:
+        case UiScreen::kDiagnostics:
+        case UiScreen::kRecovery:
+            return ActiveView::kSection;
+    }
+    return ActiveView::kHome;
+}
+
+lv_obj_t *ActiveRoot()
+{
+    switch (g_active_view) {
+        case ActiveView::kHome: return g_home.root;
+        case ActiveView::kZones: return g_zones.root;
+        case ActiveView::kDetail: return g_detail.root;
+        case ActiveView::kIdle: return g_idle.root;
+        case ActiveView::kSetup: return g_setup.root;
+        case ActiveView::kSection: return g_section.root;
+        case ActiveView::kNone: return nullptr;
+    }
+    return nullptr;
+}
+
+void ClearWidgetReferences()
+{
+    g_home = {};
+    g_zones = {};
+    g_detail = {};
+    g_setup = {};
+    g_section = {};
+    g_idle = {};
+}
+
+void EnsureActiveView()
+{
+    const ActiveView requested = ViewForScreen(g_model.screen);
+    if (requested == g_active_view) return;
+
+    lv_obj_t *old_root = ActiveRoot();
+    if (old_root != nullptr) lv_obj_delete(old_root);
+    ClearWidgetReferences();
+    g_binding_count = 0;
+
+    lv_obj_t *screen = lv_screen_active();
+    switch (requested) {
+        case ActiveView::kHome: CreateHome(screen); break;
+        case ActiveView::kZones: CreateZones(screen); break;
+        case ActiveView::kDetail: CreateDetail(screen); break;
+        case ActiveView::kIdle: CreateIdle(screen); break;
+        case ActiveView::kSetup: CreateSetup(screen); break;
+        case ActiveView::kSection: CreateSection(screen); break;
+        case ActiveView::kNone: return;
+    }
+    g_active_view = requested;
+    SetVisible(ActiveRoot(), true);
+
+    lv_mem_monitor_t memory{};
+    lv_mem_monitor(&memory);
+    ESP_LOGI(kTag,
+             "LVGL_VIEW_READY view=%u used=%u%% free=%u largest=%u frag=%u%%",
+             static_cast<unsigned>(requested),
+             static_cast<unsigned>(memory.used_pct),
+             static_cast<unsigned>(memory.free_size),
+             static_cast<unsigned>(memory.free_biggest_size),
+             static_cast<unsigned>(memory.frag_pct));
 }
 
 void BuildSnapshots(std::array<zone_core::ZoneSnapshot,
@@ -1895,24 +1985,28 @@ void RenderIdle()
 
 void Render()
 {
-    RenderHome();
-    RenderZones();
-    RenderDetail();
-    RenderSetup();
-    RenderSection();
-    RenderIdle();
-    SetVisible(g_home.wallpaper, g_model.wallpaper_enabled);
-    SetVisible(g_zones.wallpaper, g_model.wallpaper_enabled);
-    SetVisible(g_detail.wallpaper, g_model.wallpaper_enabled);
-    SetVisible(g_idle.wallpaper, g_model.wallpaper_enabled);
-    SetVisible(g_home.root, g_model.screen == UiScreen::kHome);
-    SetVisible(g_zones.root, g_model.screen == UiScreen::kZones);
-    SetVisible(g_detail.root, g_model.screen == UiScreen::kZoneDetail);
-    SetVisible(g_setup.root, g_model.screen == UiScreen::kSetup);
-    SetVisible(g_idle.root, g_model.screen == UiScreen::kIdle);
-    const bool section_visible = g_model.screen >= UiScreen::kWifi &&
-                                 g_model.screen <= UiScreen::kRecovery;
-    SetVisible(g_section.root, section_visible);
+    EnsureActiveView();
+    switch (g_active_view) {
+        case ActiveView::kHome:
+            RenderHome();
+            SetVisible(g_home.wallpaper, g_model.wallpaper_enabled);
+            break;
+        case ActiveView::kZones:
+            RenderZones();
+            SetVisible(g_zones.wallpaper, g_model.wallpaper_enabled);
+            break;
+        case ActiveView::kDetail:
+            RenderDetail();
+            SetVisible(g_detail.wallpaper, g_model.wallpaper_enabled);
+            break;
+        case ActiveView::kIdle:
+            RenderIdle();
+            SetVisible(g_idle.wallpaper, g_model.wallpaper_enabled);
+            break;
+        case ActiveView::kSetup: RenderSetup(); break;
+        case ActiveView::kSection: RenderSection(); break;
+        case ActiveView::kNone: break;
+    }
 }
 
 void ControllerTask(void *)
@@ -1967,12 +2061,8 @@ esp_err_t ProductionUi_Init(const char *)
     lv_obj_set_style_bg_color(screen, lv_color_hex(kBg), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     g_binding_count = 0;
-    CreateHome(screen);
-    CreateZones(screen);
-    CreateDetail(screen);
-    CreateSetup(screen);
-    CreateSection(screen);
-    CreateIdle(screen);
+    ClearWidgetReferences();
+    g_active_view = ActiveView::kNone;
     g_last_interaction_us.store(esp_timer_get_time());
     if (user_display != nullptr) {
         g_active_brightness = user_display->Get_Brightness();

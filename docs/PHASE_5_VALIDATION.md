@@ -1,6 +1,7 @@
 # Phase 5 validation record
 
-Status: **software and rollback gates green; target flash pending**
+Status: **software, rollback, and boot-stability gates green; final Zigbee
+re-admission and complete visual route acceptance pending**
 
 This record separates automated evidence from direct target observation. It
 contains no Wi-Fi credentials, commissioning payload, board MAC address,
@@ -27,9 +28,9 @@ network identifier, controller URL, or unsanitized serial capture.
 | Host, ASan/UBSan, simulator, and profile composition | passed; four simulator scenarios and UI core passed |
 | Repository and secret preflight | passed; no credential, backup, generated-toolchain, or oversized artifact staged |
 | Shell syntax checks | passed |
-| `zigbee-matter` build | passed; 2,660,400 bytes; SHA-256 `5874925d134819e326d22824def7492ccc6ef14d49ca6ea79f2675f941278944` |
-| `zigbee-hap` build | passed; 1,971,184 bytes; SHA-256 `893728e019d76eceb84a2c37d896f8c94dde3a99370d33f0051bf584d961b8e0` |
-| `zigbee-probe` build | passed; 1,969,328 bytes; SHA-256 `d89c0017027a284feb4556cb9b7762fdb2c35178e97c549b44c7450581b7e69c` |
+| `zigbee-matter` build | passed; 2,661,328 bytes; SHA-256 `aa09e00d3840cfe6dce2ef9aba96514c208f5f6e7710019323394fed3e34d99f` |
+| `zigbee-hap` build | passed; 1,972,224 bytes; SHA-256 `0a5c06ee0fd8838636a917dd1b7b530429ba77cb42617b553633f0cfd135b346` |
+| `zigbee-probe` build | passed; 1,970,384 bytes; SHA-256 `214ea1cc5e38d6408e6b4acf79a96b46d0da463708e95f0c5233b7936daf32a4` |
 | Matter wallpaper partition | passed; 3,145,728 bytes; SHA-256 `a7331bf9db3109ffa85492b663006db13e1ab528769268fd688da5387343c747` |
 | Exact-board rollback image | passed; 16,777,216 bytes; documented SHA-256 matched |
 | Factory application rollback image | passed; 6,291,456 bytes; documented SHA-256 matched |
@@ -60,6 +61,39 @@ After flashing, directly observe and record:
 Do not exercise a destructive scoped reset solely for this visual acceptance;
 their previously validated subsystem contracts and hold routing are reviewed
 separately. A real CCM validation remains a later hardware compatibility gate.
+
+## Boot-loop regression and target evidence
+
+The first production-UI target image constructed every screen tree at startup.
+It exhausted the fixed 40 KiB LVGL pool while adding styles to a zone-detail
+navigation button. With allocation assertions disabled in that image, LVGL
+dereferenced the failed style-list allocation, raised a load-access panic, and
+software-reset repeatedly.
+
+The correction keeps exactly one view tree resident. Navigation deletes the
+previous view before creating Home, Zones, Zone Detail, Idle, Setup, or the
+shared subsystem view. It retains the 40 KiB pool required by the dual-radio
+memory budget, enables allocation assertions for clean configurations, and
+emits sanitized LVGL pool utilization after each view transition.
+
+Exact-hardware validation after the corrective flash observed:
+
+- stable startup through UI, Wi-Fi, Matter, and Zigbee initialization with no
+  panic, watchdog, allocation failure, or repeated reset;
+- Home at 41% LVGL use with 22,808 bytes free, Setup at 45% with 21,196 bytes
+  free, Zones at 41% with 22,568 bytes free, and Zone Detail at 52% with 18,488
+  bytes free;
+- repeated Home, Setup, subsystem, Idle, Zones, and Zone Detail transitions
+  without progressive pool loss or a crash;
+- both existing Matter fabrics restored, six stable zone endpoints restored,
+  Wi-Fi connected, and all six Matter reports completed after 60 seconds;
+- 96 seconds of observation with 22,536 bytes minimum system heap, a 14,592-byte
+  largest block, 2,368 bytes telemetry stack reserve, and a healthy watchdog.
+
+Zigbee initialized all six endpoints but reported factory-new admission retries
+because the coordinator was not open for joining during this run. Re-admission
+to the existing coordinator remains the final radio acceptance action; it is
+not a recurrence of the UI boot-loop defect.
 
 ## Residual limits
 
