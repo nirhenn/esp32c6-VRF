@@ -28,7 +28,7 @@ network identifier, controller URL, or unsanitized serial capture.
 | Host, ASan/UBSan, simulator, and profile composition | passed; four simulator scenarios and UI core passed |
 | Repository and secret preflight | passed; no credential, backup, generated-toolchain, or oversized artifact staged |
 | Shell syntax checks | passed |
-| `zigbee-matter` build | passed; 2,661,328 bytes; SHA-256 `aa09e00d3840cfe6dce2ef9aba96514c208f5f6e7710019323394fed3e34d99f` |
+| `zigbee-matter` build | passed; 2,661,328 bytes; SHA-256 `d93d9dbc90ff380a131db58bc37ef8229ee332e35f067894aaa25c7265e41775` |
 | `zigbee-hap` build | passed; 1,972,224 bytes; SHA-256 `0a5c06ee0fd8838636a917dd1b7b530429ba77cb42617b553633f0cfd135b346` |
 | `zigbee-probe` build | passed; 1,970,384 bytes; SHA-256 `214ea1cc5e38d6408e6b4acf79a96b46d0da463708e95f0c5233b7936daf32a4` |
 | Matter wallpaper partition | passed; 3,145,728 bytes; SHA-256 `a7331bf9db3109ffa85492b663006db13e1ab528769268fd688da5387343c747` |
@@ -94,6 +94,15 @@ Zigbee initialized all six endpoints but reported factory-new admission retries
 because the coordinator was not open for joining during this run. Re-admission
 to the existing coordinator remains the final radio acceptance action; it is
 not a recurrence of the UI boot-loop defect.
+
+The final flashed image embeds clean source revision `5ff5937` and has the
+Matter-image checksum recorded above. A second post-flash check confirmed the
+same UI utilization, both Matter fabrics, all six Matter and Zigbee endpoints,
+Wi-Fi recovery after an initial reconnect, and 33 seconds without a reset. The
+current system heap recovered to 31,908 bytes; its transient minimum reached
+13,416 bytes during network recovery. That low-water mark is retained as a
+Phase 5 hardening measurement even though it caused no allocation failure or
+watchdog event.
 
 ## Residual limits
 
