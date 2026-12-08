@@ -2,6 +2,7 @@ set(app_sources
         "main.cpp"
         "build_profile.cpp"
         "production_ui.cpp"
+        "wallpaper_asset.cpp"
         "simulated_zones.cpp"
         "system_telemetry.cpp"
         "wifi_manager.cpp"
@@ -19,8 +20,6 @@ set(app_private_requirements
         esp_system
         app_update
         nvs_flash
-        spiffs
-        espressif__esp_lv_decoder
         esp-zigbee-lib
         esp_coex)
 list(APPEND app_private_requirements zone_core ui_core)
@@ -40,17 +39,16 @@ if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
         SRCS ${app_sources}
         INCLUDE_DIRS "."
         PRIV_INCLUDE_DIRS ${app_private_include_dirs}
-        REQUIRES ${app_private_requirements} esp_matter esp_matter_bridge bt chip)
+        REQUIRES ${app_private_requirements} esp_matter esp_matter_bridge bt chip
+        EMBED_FILES "assets/wallpaper-sunset.rgb565")
 else()
     idf_component_register(
         SRCS ${app_sources}
         INCLUDE_DIRS "."
         PRIV_INCLUDE_DIRS ${app_private_include_dirs}
-        PRIV_REQUIRES ${app_private_requirements})
+        PRIV_REQUIRES ${app_private_requirements}
+        EMBED_FILES "assets/wallpaper-sunset.rgb565")
 endif()
-
-spiffs_create_partition_image(storage "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-                              FLASH_IN_PROJECT)
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
     # CHIP generates build-configuration headers into its component build

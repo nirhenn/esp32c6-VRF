@@ -24,6 +24,7 @@
 #include "ui_core/ui_model.h"
 #include "ui_core/setup_flow.h"
 #include "wifi_manager.h"
+#include "wallpaper_asset.h"
 #include "zigbee_probe.h"
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
@@ -396,7 +397,7 @@ void StyleRoot(lv_obj_t *root)
 void StyleSurface(lv_obj_t *object, int radius = 16)
 {
     lv_obj_set_style_bg_color(object, lv_color_hex(kSurface), 0);
-    lv_obj_set_style_bg_opa(object, LV_OPA_90, 0);
+    lv_obj_set_style_bg_opa(object, LV_OPA_80, 0);
     lv_obj_set_style_border_color(object, lv_color_hex(kBorder), 0);
     lv_obj_set_style_border_width(object, 1, 0);
     lv_obj_set_style_radius(object, radius, 0);
@@ -422,13 +423,19 @@ lv_obj_t *Button(lv_obj_t *parent, const char *text, int width, int height,
 
 lv_obj_t *Wallpaper(lv_obj_t *parent, lv_opa_t opacity)
 {
+    const lv_image_dsc_t *asset = WallpaperAsset_Get();
+    if (asset == nullptr) {
+        ESP_LOGE(kTag, "UI_ASSET_WALLPAPER_INVALID");
+        return nullptr;
+    }
     lv_obj_t *image = lv_image_create(parent);
-    lv_image_set_src(image, "A:/wallpaper-sunset.jpg");
+    lv_image_set_src(image, asset);
     lv_obj_set_floating(image, true);
     lv_obj_set_clickable(image, false);
     lv_obj_set_scrollable(image, false);
     lv_obj_set_pos(image, -16, -16);
     lv_obj_set_style_image_opa(image, opacity, 0);
+    ESP_LOGI(kTag, "UI_ASSET_WALLPAPER_READY rgb565 480x480");
     return image;
 }
 
@@ -498,7 +505,7 @@ ActionBinding *BindHold(lv_obj_t *object, const UiAction &action,
 
 void SetVisible(lv_obj_t *object, bool visible)
 {
-    lv_obj_set_hidden(object, !visible);
+    if (object != nullptr) lv_obj_set_hidden(object, !visible);
 }
 
 void SetEnabled(lv_obj_t *object, bool enabled)
@@ -514,7 +521,7 @@ void CreateHome(lv_obj_t *screen)
 {
     g_home.root = lv_obj_create(screen);
     StyleRoot(g_home.root);
-    g_home.wallpaper = Wallpaper(g_home.root, LV_OPA_30);
+    g_home.wallpaper = Wallpaper(g_home.root, LV_OPA_COVER);
 
     lv_obj_t *header = lv_obj_create(g_home.root);
     lv_obj_remove_style_all(header);
@@ -606,7 +613,7 @@ void CreateZones(lv_obj_t *screen)
 {
     g_zones.root = lv_obj_create(screen);
     StyleRoot(g_zones.root);
-    g_zones.wallpaper = Wallpaper(g_zones.root, LV_OPA_30);
+    g_zones.wallpaper = Wallpaper(g_zones.root, LV_OPA_COVER);
     SetVisible(g_zones.root, false);
 
     lv_obj_t *header = lv_obj_create(g_zones.root);
@@ -653,8 +660,10 @@ void CreateZones(lv_obj_t *screen)
             lv_label_set_long_mode(g_zones.names[index], LV_LABEL_LONG_DOT);
             g_zones.statuses[index] = lv_label_create(g_zones.cards[index]);
             g_zones.temperatures[index] = lv_label_create(g_zones.cards[index]);
+#if LV_FONT_MONTSERRAT_40
             lv_obj_set_style_text_font(g_zones.temperatures[index],
-                                       &lv_font_montserrat_16, 0);
+                                       &lv_font_montserrat_40, 0);
+#endif
             g_zones.details[index] = lv_label_create(g_zones.cards[index]);
             lv_obj_set_style_text_color(g_zones.details[index],
                                         lv_color_hex(kMuted), 0);
@@ -691,7 +700,7 @@ void CreateDetail(lv_obj_t *screen)
 {
     g_detail.root = lv_obj_create(screen);
     StyleRoot(g_detail.root);
-    g_detail.wallpaper = Wallpaper(g_detail.root, LV_OPA_30);
+    g_detail.wallpaper = Wallpaper(g_detail.root, LV_OPA_COVER);
     SetVisible(g_detail.root, false);
 
     lv_obj_t *header = lv_obj_create(g_detail.root);
@@ -992,7 +1001,7 @@ void CreateIdle(lv_obj_t *screen)
     lv_obj_set_flex_align(g_idle.root, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     SetVisible(g_idle.root, false);
-    g_idle.wallpaper = Wallpaper(g_idle.root, LV_OPA_20);
+    g_idle.wallpaper = Wallpaper(g_idle.root, LV_OPA_40);
     g_idle.time = lv_label_create(g_idle.root);
 #if LV_FONT_MONTSERRAT_48
     lv_obj_set_style_text_font(g_idle.time, &lv_font_montserrat_48, 0);
