@@ -28,10 +28,10 @@ network identifier, controller URL, or unsanitized serial capture.
 | Host, ASan/UBSan, simulator, and profile composition | passed; four simulator scenarios and UI core passed |
 | Repository and secret preflight | passed; no credential, backup, generated-toolchain, or oversized artifact staged |
 | Shell syntax checks | passed |
-| `zigbee-matter` build | passed; 2,661,328 bytes; SHA-256 `d93d9dbc90ff380a131db58bc37ef8229ee332e35f067894aaa25c7265e41775` |
-| `zigbee-hap` build | passed; 1,972,224 bytes; SHA-256 `0a5c06ee0fd8838636a917dd1b7b530429ba77cb42617b553633f0cfd135b346` |
-| `zigbee-probe` build | passed; 1,970,384 bytes; SHA-256 `214ea1cc5e38d6408e6b4acf79a96b46d0da463708e95f0c5233b7936daf32a4` |
-| Matter wallpaper partition | passed; 3,145,728 bytes; SHA-256 `a7331bf9db3109ffa85492b663006db13e1ab528769268fd688da5387343c747` |
+| `zigbee-matter` build | passed; 3,081,120 bytes; SHA-256 `15e1d7e4d7331fa3952e352e020460d69c5399f4f3929512706667e3bfa2ca19` |
+| `zigbee-hap` build | passed; 2,372,336 bytes; SHA-256 `a61db6abc9abdd59a07cfa7db5849a1dd50b2a2d4dd42ecf4b09750f656cdfaa` |
+| `zigbee-probe` build | passed; 2,370,496 bytes; SHA-256 `5e7d7b6d7ba8dfc6d50a3d82c9ac0dcea0e76320c0aacde25fc93c837e08e9b8` |
+| Embedded RGB565 wallpaper | passed; 460,800 bytes; SHA-256 `5274187a6ab3982d9b4c9af658989f6ca35ca4b2af02504b3f75c3133dc021b5` |
 | Exact-board rollback image | passed; 16,777,216 bytes; documented SHA-256 matched |
 | Factory application rollback image | passed; 6,291,456 bytes; documented SHA-256 matched |
 | Generic Waveshare recovery image | passed against `factory-reference/SHA256SUMS` |
@@ -95,8 +95,32 @@ because the coordinator was not open for joining during this run. Re-admission
 to the existing coordinator remains the final radio acceptance action; it is
 not a recurrence of the UI boot-loop defect.
 
-The final flashed image embeds clean source revision `5ff5937` and has the
-Matter-image checksum recorded above. A second post-flash check confirmed the
+## Visual-fidelity correction
+
+Target photographs showed that the first Phase 5 image rendered the functional
+shell but not the specified sunset wallpaper, and that stale profile
+configuration reduced the intended temperature and idle typography. The JPEG
+decoder required a full 480 by 480 RGB565 output allocation (460,800 bytes),
+which cannot succeed within the non-PSRAM dual-stack heap budget. The UI also
+did not check whether decoding had succeeded.
+
+Revision `9f239fe` replaces runtime JPEG decoding and SPIFFS mounting with a
+design-darkened, flash-resident RGB565 image descriptor. It validates the
+embedded asset size before use, emits `UI_ASSET_WALLPAPER_READY`, and aligns
+incremental profile configurations with the checked-in 40- and 48-pixel font
+defaults. This keeps the large pixel payload in mapped flash and requires no
+full-frame decode buffer.
+
+The corrective Matter image was flashed without erasing NVS. Exact-hardware
+observation confirmed the clean revision, wallpaper readiness on Home and Idle,
+six stable Matter endpoints, both existing fabrics, Wi-Fi recovery, six
+successful 60-second reports, and 94 seconds without a reset. At 94 seconds the
+system reported 37,152 bytes free, a 27,440-byte low-water mark, a 16,384-byte
+largest block, 2,380 bytes telemetry stack reserve, and a healthy watchdog.
+Final photographic comparison of the corrected pixels remains pending.
+
+The earlier boot-loop correction image embedded clean source revision `5ff5937`.
+A second post-flash check of that image confirmed the
 same UI utilization, both Matter fabrics, all six Matter and Zigbee endpoints,
 Wi-Fi recovery after an initial reconnect, and 33 seconds without a reset. The
 current system heap recovered to 31,908 bytes; its transient minimum reached
