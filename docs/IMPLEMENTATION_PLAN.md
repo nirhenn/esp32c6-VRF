@@ -262,11 +262,16 @@ parsing, wrong-zone routing, or unbounded allocation.
 
 ## Phase 5 — production UI and setup
 
+Detailed execution contract:
+[Phase 5 production UI plan](PHASE_5_PRODUCTION_UI_PLAN.md).
+
+Status: **closeout approved with overall-QA deferrals** on
+`phase/5-production-ui`.
+
 Design inputs are the authoritative [UI/UX design](UI_UX_DESIGN.md) and the
-proposed [UI/UX implementation guide](UI_UX_DESIGN_GUIDE.md), including its
-versioned wireframes and LVGL mapping. Section 14 of the guide is a required
-design gate: unresolved proposals do not override the DDD or the eight-zone
-product limit.
+accepted [UI/UX implementation guide](UI_UX_DESIGN_GUIDE.md), including its
+versioned wireframes and LVGL mapping. The resolved Phase 5 adaptations in
+section 14 preserve the DDD's eight-zone product limit.
 
 1. Implement the profile-aware onboarding flows and Setup Hub.
 2. Implement controller discovery, zone review, names, rooms, eight-zone
@@ -278,6 +283,12 @@ product limit.
 Gate: every acceptance task in `UI_UX_DESIGN.md` and the accepted items in the
 guide's review checklist pass with simulated faults, without blocking LVGL or
 exhausting heap. Wireframes are regenerated after every accepted design delta.
+
+Accepted closeout exception (2026-12-14): issue `#31` retains the dedicated
+Wi-Fi connection-progress/failure/success screens, in-progress rollback, and
+extended fault/persistence/soak matrix for overall QA. The implemented scan,
+selection, masked password, Back, and Cancel path is part of Phase 5. Deferred
+items remain open requirements and are not claimed as tested.
 
 ## Phase 6 — Zigbee and native ecosystem integration
 

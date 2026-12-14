@@ -15,6 +15,7 @@ CCM_WORKER_BINARY="$BUILD_DIR/test_ccm15_worker"
 CCM_SUSTAINED_BINARY="$BUILD_DIR/test_ccm15_sustained"
 CCM_DIALECT_BINARY="$BUILD_DIR/test_ccm15_dialect"
 CCM_DISCOVERY_BINARY="$BUILD_DIR/test_ccm15_discovery"
+UI_CORE_BINARY="$BUILD_DIR/test_ui_core"
 
 mkdir -p "$BUILD_DIR"
 
@@ -72,6 +73,18 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -o "$SCENARIOS_BINARY"
 
 "$SCENARIOS_BINARY"
+
+${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/ui_core/include" \
+    -I"$PROJECT_ROOT/components/zone_core/include" \
+    "$PROJECT_ROOT/tests/host/test_ui_core.cpp" \
+    "$PROJECT_ROOT/components/ui_core/ui_model.cpp" \
+    "$PROJECT_ROOT/components/ui_core/ui_action_queue.cpp" \
+    "$PROJECT_ROOT/components/ui_core/setup_flow.cpp" \
+    "$PROJECT_ROOT/components/zone_core/zone_types.cpp" \
+    -o "$UI_CORE_BINARY"
+
+"$UI_CORE_BINARY"
 
 ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -I"$PROJECT_ROOT/components/ccm15/include" \

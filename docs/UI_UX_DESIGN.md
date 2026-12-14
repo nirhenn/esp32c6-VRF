@@ -22,7 +22,8 @@ The normal home is a paged zone dashboard. Tapping a zone opens its thermostat
 detail. Visible Back, Previous, and Next controls provide all primary
 navigation; swipe may supplement but never replace them.
 
-The Setup Hub is entered by pressing the dashboard status area for two seconds.
+The Setup Hub is entered by holding the visible `Setup · Hold 2 s` dashboard
+control for two seconds.
 It contains Network, CCM & Zones, Zigbee, Matter or HomeKit, Display, Device,
 Diagnostics, and Recovery cards. Each card shows `Not configured`,
 `Connecting`, `Ready`, `Attention`, or `Offline`, the last successful event,
@@ -30,6 +31,30 @@ and one relevant action.
 
 The build profile is visible but cannot be changed on-screen because changing
 between HAP and Matter requires another firmware image and protocol reset.
+
+### 2.1 Persistent Wi-Fi status and setup
+
+Every production screen reserves the right side of its existing header for a
+labelled Wi-Fi control. It shows Off, Not configured, Scanning, Connecting,
+Attention, or connected signal strength (zero through four bars); color is
+supplementary. Tapping it opens the Wi-Fi status screen. The Idle screen still
+consumes its first wake touch, so the control becomes actionable after wake.
+
+The status screen shows the enabled state, SSID, security, RSSI, hostname,
+IPv4 and assigned IPv6 addresses, and a plain-language last error. It provides
+Change network, Reconnect, guarded Forget network, and guarded Wi-Fi Off. Off
+persists across reboot but retains credentials and all Matter, Zigbee, CCM, and
+zone state. Forget clears only the saved station network and prevents compiled
+developer fallback credentials from silently reconnecting.
+
+Change network performs a bounded active 2.4 GHz scan, deduplicates SSIDs,
+sorts the strongest first, and displays at most 20 rows. WPA1 and WEP remain
+visible but disabled. Password entry is masked, reveals only while held, and
+always provides Back and Cancel; open networks require an explicit warning and
+confirmation. Credentials never enter the shared UI model or logs and their
+transient buffers are cleared after submit or cancel. Matter builds perform
+station changes on the CHIP work queue and keep Matter fabrics and endpoint
+identities outside the Wi-Fi credential lifecycle.
 
 ## 3. First-run setup
 
@@ -180,15 +205,20 @@ Wi-Fi, CCM, or Zigbee unless full reset is chosen.
 ## 8. AMOLED idle and accessibility
 
 After 30 seconds without input, dim to approximately 10–15% and show a glance
-view. It displays the favorite zone's room/target/mode plus aggregate offline
-or fault count. The favorite is user-selectable. Static elements shift a few
-pixels periodically. Backgrounds are predominantly black and large persistent
-white areas are avoided.
+view. After 60 seconds, turn the display off when target-hardware validation
+proves the CST92xx remains powered and reliably wakes it; otherwise remain in
+Dim as the safe fallback. The glance displays the favorite zone's
+room/target/mode plus aggregate offline or fault count. The favorite is
+user-selectable. Static elements shift a few pixels periodically. Backgrounds
+are predominantly black and large persistent white areas are avoided.
 
 The first touch wakes the panel and is consumed, so it cannot activate a hidden
-control. Brightness and idle timeout are configurable. Default behavior remains
-dim rather than fully off. Motion is brief and restrained to protect rendering
-and memory budgets.
+control. After less than five minutes Off it returns to the prior screen; after
+five minutes it returns Home. Brightness and idle timeout are configurable. A
+0.6-second long press on Idle opens the displayed zone, with a visible
+alternative always available. Motion is brief and restrained to protect
+rendering and memory budgets. The supplied darkened wallpaper is used on the
+screens identified by the accepted guide and can be disabled under Display.
 
 ## 9. Diagnostics
 

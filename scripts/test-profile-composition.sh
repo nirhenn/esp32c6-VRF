@@ -34,9 +34,9 @@ done
 require_text "$main_file" 'esp_err_t result = MatterProbe_Start();' \
     "Matter profile must start Matter"
 require_text "$cmake_file" '"matter_probe.cpp" "matter_ui.cpp"' \
-    "Matter profile must include its probe and touchscreen panel"
-require_text "$main_file" 'MatterUi_Init();' \
-    "Matter profile must initialize its touchscreen panel"
+    "Matter profile must retain its probe and reset implementation"
+require_text "$main_file" 'ui_result = ProductionUi_Init(BuildProfileName());' \
+    "every profile must initialize the production touchscreen shell"
 require_text "$PROJECT_ROOT/main/matter_ui.cpp" \
     'constexpr uint32_t kResetHoldMilliseconds = 3000;' \
     "Matter reset must require a continuous three-second hold"

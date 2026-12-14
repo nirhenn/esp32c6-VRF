@@ -21,12 +21,16 @@ CONFIG_LWIP_HOOK_IP6_INPUT_NONE=y
 CONFIG_MBEDTLS_ECP_RESTARTABLE=y
 CONFIG_MBEDTLS_GCM_SUPPORT_NON_AES_CIPHER=n
 CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM=y
-# The production screens use a small fixed widget set. A 40 KiB LVGL pool
-# leaves enough internal RAM for concurrent Matter, BLE and Zigbee stacks.
+# Production UI screens are created on demand so a single 40 KiB LVGL pool
+# remains available to the active view while preserving radio-stack headroom.
 CONFIG_LV_MEM_SIZE=40960
+CONFIG_LV_USE_ASSERT=y
+CONFIG_LV_USE_ASSERT_MALLOC=y
 CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=n
 CONFIG_LV_FONT_MONTSERRAT_12=y
 CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_40=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
 CONFIG_LV_USE_DEMO_WIDGETS=n
 CONFIG_LV_USE_DEMO_BENCHMARK=n
 CONFIG_LV_USE_DEMO_STRESS=n

@@ -7,7 +7,6 @@
 #include <esp_log.h>
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
-#include <esp_spiffs.h>
 #include <esp_system.h>
 
 #include "lvgl_bsp.h"
@@ -17,12 +16,9 @@
 #include "production_ui.h"
 #include "system_telemetry.h"
 #include "wifi_manager.h"
-#include "wifi_ui.h"
 #include "zigbee_probe.h"
-#include "zigbee_ui.h"
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
-#include "matter_ui.h"
 #elif CONFIG_APP_PROFILE_ZIGBEE_HAP
 #include "hap_probe.h"
 #endif
@@ -129,7 +125,6 @@ extern "C" void app_main(void)
         HandleStartupFailure("LVGL initialization", lvgl_init_err, pending_ota);
         return;
     }
-
 #if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
     esp_err_t wifi_init_err = wifi.Initialize();
     if (wifi_init_err != ESP_OK) {
@@ -143,21 +138,13 @@ extern "C" void app_main(void)
     }
 #endif
 #endif
-    bool ui_ready = false;
+    esp_err_t ui_result = ESP_ERR_TIMEOUT;
     if(Lvgl_lock(-1) == ESP_OK) {
-        ProductionUi_Init(BuildProfileName());
-#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
-        MatterUi_Init();
-#endif
-#if !CONFIG_APP_PROFILE_ZIGBEE_MATTER
-        WifiUi_Init(!wifi.HasConfiguredNetwork());
-#endif
-        ZigbeeUi_Init();
-		ui_ready = true;
+        ui_result = ProductionUi_Init(BuildProfileName());
     	Lvgl_unlock();
 	}
-    if (!ui_ready) {
-        HandleStartupFailure("UI creation", ESP_FAIL, pending_ota);
+    if (ui_result != ESP_OK) {
+        HandleStartupFailure("UI creation", ui_result, pending_ota);
         return;
     }
 
@@ -174,18 +161,7 @@ extern "C" void app_main(void)
         HandleStartupFailure("Protocol profile startup", profile_result, pending_ota);
         return;
     }
-#if CONFIG_APP_PROFILE_ZIGBEE_MATTER
-    if (Lvgl_lock(pdMS_TO_TICKS(100)) != ESP_OK) {
-        HandleStartupFailure("Matter Wi-Fi UI creation", ESP_ERR_TIMEOUT,
-                             pending_ota);
-        return;
-    }
-    // Keep the lightweight status button always available. Opening the full
-    // scan panel remains an explicit action so commissioning-time memory is
-    // reserved for Matter, BLE, and Zigbee.
-    WifiUi_Init(false);
-    Lvgl_unlock();
-#endif
+    ProductionUi_ProtocolReady();
     if (pending_ota) {
         const esp_err_t validation_result =
             esp_ota_mark_app_valid_cancel_rollback();
