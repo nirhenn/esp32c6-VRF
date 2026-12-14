@@ -1,6 +1,6 @@
 # Phase 5 — production UI and setup
 
-Status: **active** on `phase/5-production-ui`
+Status: **closeout approved on `phase/5-production-ui`; deferred QA recorded**
 
 Tracking: umbrella issue `#22`; UI model `#24`; production shell `#25`;
 onboarding `#27`; CCM/zone setup `#29`; pairing/recovery `#23`; AMOLED/hardware
@@ -24,6 +24,12 @@ Phase 5 does not claim physical CCM compatibility, Tuya product conversion,
 native ecosystem completion, or release hardening. Those remain later phase
 gates. Firmware flashing and hardware acceptance occur only after software,
 security, rollback, and image checks pass and are recorded separately.
+
+Closeout decision (2026-12-14): the product owner accepted the implemented
+Wi-Fi scan, selection, password, Back, and Cancel flow and deferred the remaining
+connection-transaction screens and extended Wi-Fi fault/persistence matrix to
+overall QA. The deferral is recorded in `PHASE_5_VALIDATION.md` and issue `#31`;
+the deferred items are not represented as passing Phase 5 evidence.
 
 ## 2. Accepted design decisions
 

@@ -6,7 +6,6 @@ set(app_sources
         "simulated_zones.cpp"
         "system_telemetry.cpp"
         "wifi_manager.cpp"
-        "wifi_ui.cpp"
         "zigbee_probe.cpp"
         "zigbee_ui.cpp")
 

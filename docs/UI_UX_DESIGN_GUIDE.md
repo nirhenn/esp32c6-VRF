@@ -285,8 +285,12 @@ reflash to change*).
 | --- | --- | --- |
 | ![Wi-Fi connected](ui/wireframes/06-wifi.png) | ![Choose network](ui/wireframes/06b-wifi-choose.png) | ![Password entry](ui/wireframes/06c-wifi-password.png) |
 
-- **Connected view:** SSID, IP, hostname `esp32c6`, signal, security;
-  *Change network* and *Forget*.
+- **Global header:** the existing header's right side always shows labelled
+  Off, Not configured, Scanning, Connecting, Attention, or connected signal
+  strength and opens this screen. Idle consumes the first wake touch.
+- **Connected view:** SSID, IP, hostname `esp32c6`, signal, security; IPv6
+  when assigned, last plain-language error, Wi-Fi On/Off, *Change network*,
+  *Reconnect*, and guarded *Forget*.
 - **Choose network:** scan list, 48 px rows; the current network is marked;
   WEP and WPA1 networks are listed but disabled as *not supported*.
 - **Password:** masked field, hold-to-reveal eye, on-screen keyboard (letters,
@@ -297,6 +301,12 @@ reflash to change*).
   the password is cleared from UI memory after submission.
 - **Failure:** *Couldn't connect*, reason, *Edit password*; the previous
   network stays connected.
+
+Wi-Fi Off persists but retains credentials, Matter fabrics, Zigbee, CCM, and
+zone state. Forget removes only the station credential and prevents compiled
+developer fallback credentials from reconnecting. Complete transaction
+failure/success screens, fault injection, rollback, and persistence soak are
+tracked as deferred overall-QA work in issue `#31`.
 
 ### 8.7 HVAC & Zones
 

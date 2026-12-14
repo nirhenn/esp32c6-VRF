@@ -32,6 +32,30 @@ and one relevant action.
 The build profile is visible but cannot be changed on-screen because changing
 between HAP and Matter requires another firmware image and protocol reset.
 
+### 2.1 Persistent Wi-Fi status and setup
+
+Every production screen reserves the right side of its existing header for a
+labelled Wi-Fi control. It shows Off, Not configured, Scanning, Connecting,
+Attention, or connected signal strength (zero through four bars); color is
+supplementary. Tapping it opens the Wi-Fi status screen. The Idle screen still
+consumes its first wake touch, so the control becomes actionable after wake.
+
+The status screen shows the enabled state, SSID, security, RSSI, hostname,
+IPv4 and assigned IPv6 addresses, and a plain-language last error. It provides
+Change network, Reconnect, guarded Forget network, and guarded Wi-Fi Off. Off
+persists across reboot but retains credentials and all Matter, Zigbee, CCM, and
+zone state. Forget clears only the saved station network and prevents compiled
+developer fallback credentials from silently reconnecting.
+
+Change network performs a bounded active 2.4 GHz scan, deduplicates SSIDs,
+sorts the strongest first, and displays at most 20 rows. WPA1 and WEP remain
+visible but disabled. Password entry is masked, reveals only while held, and
+always provides Back and Cancel; open networks require an explicit warning and
+confirmation. Credentials never enter the shared UI model or logs and their
+transient buffers are cleared after submit or cancel. Matter builds perform
+station changes on the CHIP work queue and keep Matter fabrics and endpoint
+identities outside the Wi-Fi credential lifecycle.
+
 ## 3. First-run setup
 
 ### 3.1 Matter build

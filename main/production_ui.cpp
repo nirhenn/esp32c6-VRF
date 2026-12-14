@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 
 #include "esp_timer.h"
@@ -152,6 +153,23 @@ struct SectionWidgets {
     std::array<lv_obj_t *, 4> reset_buttons{};
 };
 
+enum class WifiPage : uint8_t {
+    kStatus,
+    kChoose,
+    kPassword,
+    kProgress,
+};
+
+struct WifiWidgets {
+    lv_obj_t *root = nullptr;
+    lv_obj_t *status = nullptr;
+    lv_obj_t *detail = nullptr;
+    lv_obj_t *list = nullptr;
+    lv_obj_t *password = nullptr;
+    lv_obj_t *connect = nullptr;
+    std::array<ActionBinding *, 20> network_actions{};
+};
+
 struct IdleWidgets {
     lv_obj_t *root = nullptr;
     lv_obj_t *wallpaper = nullptr;
@@ -168,6 +186,7 @@ enum class ActiveView : uint8_t {
     kDetail,
     kIdle,
     kSetup,
+    kWifi,
     kSection,
 };
 
@@ -189,7 +208,14 @@ ZonesWidgets g_zones{};
 DetailWidgets g_detail{};
 SetupWidgets g_setup{};
 SectionWidgets g_section{};
+WifiWidgets g_wifi{};
 IdleWidgets g_idle{};
+lv_obj_t *g_wifi_badge = nullptr;
+WifiPage g_wifi_page = WifiPage::kStatus;
+WifiPage g_rendered_wifi_page = WifiPage::kStatus;
+uint32_t g_rendered_wifi_generation = 0;
+WifiNetwork g_selected_wifi{};
+std::array<char, 65> g_wifi_password{};
 ActiveView g_active_view = ActiveView::kNone;
 DiscoveryUiState g_discovery{};
 ui_core::SetupProgress g_setup_progress{};
@@ -517,6 +543,149 @@ void SetEnabled(lv_obj_t *object, bool enabled)
     }
 }
 
+const char *WifiSecurityLabel(wifi_auth_mode_t mode)
+{
+    switch (mode) {
+        case WIFI_AUTH_OPEN: return "Open";
+        case WIFI_AUTH_WEP: return "WEP";
+        case WIFI_AUTH_WPA_PSK: return "WPA1";
+        case WIFI_AUTH_WPA_WPA2_PSK: return "WPA/WPA2";
+        case WIFI_AUTH_WPA2_PSK: return "WPA2";
+        case WIFI_AUTH_WPA2_WPA3_PSK: return "WPA2/WPA3";
+        case WIFI_AUTH_WPA3_PSK: return "WPA3";
+        case WIFI_AUTH_OWE: return "OWE";
+        default: return "Unknown";
+    }
+}
+
+int WifiBars(int8_t rssi)
+{
+    if (rssi >= -55) return 4;
+    if (rssi >= -67) return 3;
+    if (rssi >= -75) return 2;
+    if (rssi >= -85) return 1;
+    return 0;
+}
+
+lv_obj_t *WifiNetworkButton(lv_obj_t *parent, const WifiNetwork &network)
+{
+    lv_obj_t *button = lv_button_create(parent);
+    lv_obj_set_size(button, LV_PCT(100), 48);
+    StyleSurface(button, 12);
+    lv_obj_set_style_pad_all(button, 0, 0);
+
+    lv_obj_t *ssid = lv_label_create(button);
+    lv_obj_set_width(ssid, 210);
+    lv_label_set_long_mode(ssid, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(ssid, &lv_font_montserrat_16, 0);
+    lv_label_set_text(ssid, network.ssid.c_str());
+    lv_obj_align(ssid, LV_ALIGN_LEFT_MID, 10, 0);
+
+    lv_obj_t *security = lv_label_create(button);
+    lv_obj_set_width(security, 176);
+    lv_obj_set_style_text_font(security, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_align(security, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_color(
+        security, lv_color_hex(network.supported ? kMuted : kOffline), 0);
+    if (network.supported) {
+        lv_label_set_text(security, WifiSecurityLabel(network.auth_mode));
+    } else {
+        lv_label_set_text_fmt(security, "%s - unsupported",
+                              WifiSecurityLabel(network.auth_mode));
+    }
+    lv_obj_align(security, LV_ALIGN_TOP_RIGHT, -10, 4);
+
+    lv_obj_t *signal = lv_label_create(button);
+    lv_obj_set_width(signal, 176);
+    lv_obj_set_style_text_font(signal, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_align(signal, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_text_fmt(signal, "%d/4   %d dBm",
+                          WifiBars(network.rssi), network.rssi);
+    lv_obj_align(signal, LV_ALIGN_BOTTOM_RIGHT, -10, -4);
+    return button;
+}
+
+lv_obj_t *CreateWifiBadge(lv_obj_t *parent, int width = 112)
+{
+    g_wifi_badge = Button(parent, "Wi-Fi", width, 42);
+    UiAction action{};
+    action.type = UiActionType::kNavigate;
+    action.screen = UiScreen::kWifi;
+    Bind(g_wifi_badge, action);
+    return g_wifi_badge;
+}
+
+void RenderWifiBadge()
+{
+    if (g_wifi_badge == nullptr) return;
+    const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
+    const char *label = "Not configured";
+    uint32_t color = kSending;
+    char text[32] = {};
+    if (!wifi.enabled || wifi.user_disabled) {
+        label = "Wi-Fi Off";
+        color = kMuted;
+    } else if (wifi.scanning) {
+        label = "Scanning";
+    } else if (wifi.state == WifiConnectionState::kConnecting) {
+        label = "Connecting";
+    } else if (wifi.state == WifiConnectionState::kConnected) {
+        std::snprintf(text, sizeof(text), "Wi-Fi %d/4", WifiBars(wifi.rssi));
+        label = text;
+        color = kReady;
+    } else if (wifi.state == WifiConnectionState::kFailed || wifi.provisioned) {
+        label = "Attention";
+        color = kOffline;
+    }
+    lv_obj_t *child = lv_obj_get_child(g_wifi_badge, 0);
+    if (child != nullptr) {
+        lv_label_set_text(child, label);
+        lv_obj_set_style_text_color(child, lv_color_hex(color), 0);
+    }
+}
+
+void ClearWifiPassword()
+{
+    volatile char *bytes = g_wifi_password.data();
+    for (std::size_t index = 0; index < g_wifi_password.size(); ++index) {
+        bytes[index] = 0;
+    }
+}
+
+void ClearWifiPasswordEntry()
+{
+    ClearWifiPassword();
+    if (g_wifi.password == nullptr) return;
+    const char *text = lv_textarea_get_text(g_wifi.password);
+    const std::size_t length = text == nullptr ? 0 : std::strlen(text);
+    volatile char *bytes = const_cast<char *>(text);
+    for (std::size_t index = 0; index < length; ++index) {
+        bytes[index] = 0;
+    }
+    lv_textarea_set_text(g_wifi.password, "");
+}
+
+void WifiPasswordCancelEvent(lv_event_t *event)
+{
+    const lv_event_code_t code = lv_event_get_code(event);
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_CLICKED &&
+        code != LV_EVENT_CANCEL) return;
+
+    // Queue navigation before changing the textarea. Clearing an attached
+    // keyboard's textarea can emit additional LVGL events, so relying on a
+    // second callback on the same button made the visible Cancel unreliable.
+    g_last_interaction_us.store(esp_timer_get_time());
+    UiAction wifi_back{};
+    wifi_back.type = UiActionType::kWifiBack;
+    if (g_actions.Push(wifi_back) != UiActionStatus::kOk) {
+        g_queue_full.store(true);
+        ESP_LOGW(kTag, "WIFI_UI_CANCEL queue full");
+    } else {
+        ESP_LOGI(kTag, "WIFI_UI_CANCEL accepted");
+    }
+    ClearWifiPasswordEntry();
+}
+
 void CreateHome(lv_obj_t *screen)
 {
     g_home.root = lv_obj_create(screen);
@@ -532,9 +701,7 @@ void CreateHome(lv_obj_t *screen)
     lv_obj_t *title = lv_label_create(header);
     lv_label_set_text(title, "VRF Bridge");
     lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
-    lv_obj_t *profile = lv_label_create(header);
-    lv_label_set_text(profile, ProfileLabel());
-    lv_obj_set_style_text_color(profile, lv_color_hex(kMuted), 0);
+    CreateWifiBadge(header);
 
     lv_obj_t *summary = lv_button_create(g_home.root);
     lv_obj_set_size(summary, LV_PCT(100), 88);
@@ -635,6 +802,7 @@ void CreateZones(lv_obj_t *screen)
     lv_obj_set_flex_grow(g_zones.connectivity, 1);
     lv_obj_set_style_text_align(g_zones.connectivity, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_color(g_zones.connectivity, lv_color_hex(kMuted), 0);
+    CreateWifiBadge(header, 100);
 
     lv_obj_t *grid = lv_obj_create(g_zones.root);
     lv_obj_remove_style_all(grid);
@@ -719,8 +887,9 @@ void CreateDetail(lv_obj_t *screen)
     lv_label_set_long_mode(g_detail.name, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(g_detail.name, &lv_font_montserrat_16, 0);
     g_detail.position = lv_label_create(header);
-    lv_obj_set_width(g_detail.position, 112);
+    lv_obj_set_width(g_detail.position, 60);
     lv_obj_set_style_text_color(g_detail.position, lv_color_hex(kMuted), 0);
+    CreateWifiBadge(header, 100);
     g_detail.power = Button(header, "Off", 72, 48);
     UiAction power{};
     power.type = UiActionType::kSetPower;
@@ -856,6 +1025,7 @@ void CreateSetup(lv_obj_t *screen)
     lv_obj_set_flex_grow(g_setup.profile, 1);
     lv_obj_set_style_text_align(g_setup.profile, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_color(g_setup.profile, lv_color_hex(kMuted), 0);
+    CreateWifiBadge(header, 100);
 
     lv_obj_t *progress = lv_obj_create(g_setup.root);
     lv_obj_set_size(progress, LV_PCT(100), 76);
@@ -935,9 +1105,10 @@ void CreateSection(lv_obj_t *screen)
     setup.screen = UiScreen::kSetup;
     Bind(back, setup);
     g_section.title = lv_label_create(header);
-    lv_obj_set_width(g_section.title, 330);
+    lv_obj_set_width(g_section.title, 216);
     lv_obj_set_style_text_align(g_section.title, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_font(g_section.title, &lv_font_montserrat_16, 0);
+    CreateWifiBadge(header, 112);
 
     lv_obj_t *card = lv_obj_create(g_section.root);
     lv_obj_set_size(card, LV_PCT(100), 210);
@@ -992,6 +1163,171 @@ void CreateSection(lv_obj_t *screen)
     lv_obj_set_style_text_color(g_section.profile, lv_color_hex(kMuted), 0);
 }
 
+void CreateWifi(lv_obj_t *screen)
+{
+    g_wifi.root = lv_obj_create(screen);
+    StyleRoot(g_wifi.root);
+    // The network list owns its own vertical scrolling. The page itself must
+    // never scroll because that can convert bottom action taps into scroll
+    // gestures and suppress LV_EVENT_CLICKED.
+    lv_obj_set_scrollable(g_wifi.root, false);
+    lv_obj_t *header = lv_obj_create(g_wifi.root);
+    lv_obj_remove_style_all(header);
+    lv_obj_set_size(header, LV_PCT(100), 48);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    const bool password_page = g_wifi_page == WifiPage::kPassword;
+    lv_obj_t *back = Button(header, password_page ? "< Networks" : "< Setup",
+                            password_page ? 112 : 92, 48);
+    if (password_page) {
+        lv_obj_add_event_cb(back, WifiPasswordCancelEvent,
+                            LV_EVENT_CLICKED, nullptr);
+    } else {
+        UiAction setup{};
+        setup.type = UiActionType::kNavigate;
+        setup.screen = UiScreen::kSetup;
+        Bind(back, setup);
+    }
+    lv_obj_t *title = lv_label_create(header);
+    lv_obj_set_width(title, password_page ? 210 : 230);
+    lv_label_set_text(title, g_wifi_page == WifiPage::kChoose ? "Choose network" :
+                             g_wifi_page == WifiPage::kPassword ? "Wi-Fi password" : "Wi-Fi");
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    CreateWifiBadge(header, 112);
+    const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
+    g_rendered_wifi_generation = wifi.scan_generation;
+
+    if (g_wifi_page == WifiPage::kChoose) {
+        lv_obj_t *toolbar = lv_obj_create(g_wifi.root);
+        lv_obj_remove_style_all(toolbar); lv_obj_set_size(toolbar, LV_PCT(100), 48);
+        lv_obj_set_flex_flow(toolbar, LV_FLEX_FLOW_ROW); lv_obj_set_style_pad_gap(toolbar, 8, 0);
+        UiAction scan{}; scan.type = UiActionType::kBeginWifiScan;
+        Bind(Button(toolbar, wifi.scanning ? "Scanning..." : "Rescan", 216, 48), scan);
+        UiAction cancel{}; cancel.type = UiActionType::kCancelWifiScan;
+        Bind(Button(toolbar, "Cancel", 216, 48), cancel);
+        g_wifi.list = lv_obj_create(g_wifi.root);
+        lv_obj_set_size(g_wifi.list, LV_PCT(100), 330); StyleSurface(g_wifi.list, 12);
+        lv_obj_set_flex_flow(g_wifi.list, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_all(g_wifi.list, 8, 0); lv_obj_set_style_pad_gap(g_wifi.list, 6, 0);
+        lv_obj_set_scroll_dir(g_wifi.list, LV_DIR_VER);
+        for (std::size_t i = 0; i < wifi.networks.size() && i < 20; ++i) {
+            const auto &network = wifi.networks[i];
+            lv_obj_t *button = WifiNetworkButton(g_wifi.list, network);
+            UiAction select{}; select.type = UiActionType::kSelectWifiNetwork;
+            select.value = static_cast<int32_t>(i);
+            g_wifi.network_actions[i] = Bind(button, select);
+            SetEnabled(button, network.supported);
+        }
+        if (wifi.networks.empty()) {
+            lv_obj_t *empty = lv_label_create(g_wifi.list);
+            lv_label_set_text(empty, wifi.scanning ? "Scanning 2.4 GHz channels..." : wifi.message.c_str());
+        }
+        return;
+    }
+
+    if (g_wifi_page == WifiPage::kPassword) {
+        const bool open_network = g_selected_wifi.auth_mode == WIFI_AUTH_OPEN;
+        const bool passwordless = open_network ||
+                                  g_selected_wifi.auth_mode == WIFI_AUTH_OWE;
+        lv_obj_t *info = lv_label_create(g_wifi.root);
+        lv_label_set_text_fmt(info, "%s | %s | %d dBm", g_selected_wifi.ssid.c_str(),
+                              WifiSecurityLabel(g_selected_wifi.auth_mode), g_selected_wifi.rssi);
+        if (open_network) {
+            lv_obj_t *warning = lv_label_create(g_wifi.root);
+            lv_obj_set_width(warning, LV_PCT(100));
+            lv_label_set_long_mode(warning, LV_LABEL_LONG_WRAP);
+            lv_label_set_text(warning,
+                "Warning: this network is unencrypted. Anyone nearby may observe local network traffic. Confirm only if you trust it.");
+            lv_obj_set_style_text_color(warning, lv_color_hex(kOffline), 0);
+        } else if (!passwordless) {
+            lv_obj_t *password_row = lv_obj_create(g_wifi.root);
+            lv_obj_remove_style_all(password_row);
+            lv_obj_set_size(password_row, LV_PCT(100), 54);
+            lv_obj_set_flex_flow(password_row, LV_FLEX_FLOW_ROW);
+            lv_obj_set_style_pad_gap(password_row, 8, 0);
+            g_wifi.password = lv_textarea_create(password_row);
+            lv_obj_set_size(g_wifi.password, 360, 54);
+            lv_textarea_set_one_line(g_wifi.password, true);
+            lv_textarea_set_password_mode(g_wifi.password, true);
+            lv_textarea_set_max_length(g_wifi.password, 63);
+            lv_textarea_set_placeholder_text(g_wifi.password, "Password (8-63 characters)");
+            lv_obj_t *reveal = Button(password_row, "Hold", 80, 54);
+            lv_obj_add_event_cb(reveal, [](lv_event_t *event) {
+                if (g_wifi.password == nullptr) return;
+                const lv_event_code_t code = lv_event_get_code(event);
+                if (code == LV_EVENT_PRESSED) {
+                    lv_textarea_set_password_mode(g_wifi.password, false);
+                } else if (code == LV_EVENT_RELEASED ||
+                           code == LV_EVENT_PRESS_LOST) {
+                    lv_textarea_set_password_mode(g_wifi.password, true);
+                }
+            }, LV_EVENT_ALL, nullptr);
+            lv_obj_t *keyboard = lv_keyboard_create(g_wifi.root);
+            lv_obj_set_size(keyboard, LV_PCT(100), 210);
+            lv_keyboard_set_textarea(keyboard, g_wifi.password);
+            lv_obj_add_event_cb(keyboard, WifiPasswordCancelEvent,
+                                LV_EVENT_CANCEL, nullptr);
+        }
+        lv_obj_t *actions = lv_obj_create(g_wifi.root);
+        lv_obj_remove_style_all(actions);
+        lv_obj_set_size(actions, LV_PCT(100), 48);
+        lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_gap(actions, 8, 0);
+        lv_obj_set_floating(actions, true);
+        lv_obj_align(actions, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_move_foreground(actions);
+        lv_obj_t *cancel = Button(actions, "Cancel", 220, 48);
+        lv_obj_add_event_cb(cancel, WifiPasswordCancelEvent,
+                            LV_EVENT_PRESSED, nullptr);
+        g_wifi.connect = Button(actions,
+            open_network ? "Confirm open" : "Connect", 220, 48, true);
+        lv_obj_add_event_cb(g_wifi.connect, [](lv_event_t *event) {
+            if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+            ClearWifiPassword();
+            if (g_wifi.password != nullptr) {
+                const char *text = lv_textarea_get_text(g_wifi.password);
+                const std::size_t length = strnlen(
+                    text, g_wifi_password.size() - 1);
+                std::memcpy(g_wifi_password.data(), text, length);
+                volatile char *textarea_secret = const_cast<char *>(text);
+                for (std::size_t index = 0; index < length; ++index) {
+                    textarea_secret[index] = 0;
+                }
+                lv_textarea_set_text(g_wifi.password, "");
+            }
+            UiAction connect{};
+            connect.type = UiActionType::kSubmitWifiPassword;
+            if (g_actions.Push(connect) != UiActionStatus::kOk) {
+                ClearWifiPassword();
+                g_queue_full.store(true);
+            }
+        }, LV_EVENT_CLICKED, nullptr);
+        return;
+    }
+
+    lv_obj_t *card = lv_obj_create(g_wifi.root);
+    lv_obj_set_size(card, LV_PCT(100), 238); StyleSurface(card);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(card, 14, 0);
+    lv_obj_set_style_pad_gap(card, 8, 0);
+    g_wifi.status = lv_label_create(card);
+    lv_obj_set_style_text_font(g_wifi.status, &lv_font_montserrat_16, 0);
+    g_wifi.detail = lv_label_create(card); lv_obj_set_width(g_wifi.detail, LV_PCT(100));
+    lv_label_set_long_mode(g_wifi.detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_wifi.detail, lv_color_hex(kMuted), 0);
+    lv_obj_t *actions = lv_obj_create(g_wifi.root);
+    lv_obj_remove_style_all(actions); lv_obj_set_size(actions, LV_PCT(100), 56);
+    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW); lv_obj_set_style_pad_gap(actions, 8, 0);
+    UiAction toggle{}; toggle.type = UiActionType::kSetWifiEnabled; toggle.value = wifi.enabled ? 0 : 1;
+    lv_obj_t *toggle_button = Button(actions, wifi.enabled ? "Wi-Fi Off - hold" : "Turn Wi-Fi On", 142, 56);
+    if (wifi.enabled) BindHold(toggle_button, toggle, kScopedResetHoldUs); else Bind(toggle_button, toggle);
+    UiAction change{}; change.type = UiActionType::kBeginWifiScan;
+    Bind(Button(actions, "Change network", 142, 56), change);
+    UiAction reconnect{}; reconnect.type = UiActionType::kReconnectWifi;
+    Bind(Button(actions, "Reconnect", 142, 56), reconnect);
+    lv_obj_t *forget = Button(g_wifi.root, "Forget network - hold 3 s", 448, 48);
+    UiAction forget_action{}; forget_action.type = UiActionType::kForgetWifi;
+    BindHold(forget, forget_action, kScopedResetHoldUs);
+}
+
 void CreateIdle(lv_obj_t *screen)
 {
     g_idle.root = lv_obj_create(screen);
@@ -1014,15 +1350,34 @@ void CreateIdle(lv_obj_t *screen)
 #endif
     g_idle.hint = lv_label_create(g_idle.root);
     lv_label_set_text(g_idle.hint,
-                      "Tap to wake · hold 0.6 s for favorite zone");
+                      "Tap to wake - hold 0.6 s for favorite zone");
     lv_obj_set_style_text_color(g_idle.hint, lv_color_hex(kMuted), 0);
+    lv_obj_t *badge = CreateWifiBadge(g_idle.root, 112);
+    lv_obj_set_floating(badge, true);
+    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, 0, 0);
+
+    // Idle must consume the first touch regardless of which visual child is
+    // under the finger. A root callback is insufficient because LVGL hit
+    // testing may target a label or the Wi-Fi badge without bubbling the
+    // event. Keep this transparent surface above the complete idle view.
+    lv_obj_t *wake_surface = lv_obj_create(g_idle.root);
+    lv_obj_remove_style_all(wake_surface);
+    lv_obj_set_size(wake_surface, 480, 480);
+    lv_obj_set_floating(wake_surface, true);
+    lv_obj_set_clickable(wake_surface, true);
+    lv_obj_set_scrollable(wake_surface, false);
+    lv_obj_align(wake_surface, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_move_foreground(wake_surface);
     lv_obj_add_event_cb(
-        g_idle.root,
+        wake_surface,
         [](lv_event_t *event) {
             const lv_event_code_t code = lv_event_get_code(event);
             if (code == LV_EVENT_PRESSED) {
                 g_idle_pressed_at_us = esp_timer_get_time();
                 g_idle_open_emitted = false;
+                if (user_display != nullptr) {
+                    user_display->Set_Backlight(g_active_brightness);
+                }
             } else if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
                        g_idle_pressed_at_us != 0 &&
                        esp_timer_get_time() - g_idle_pressed_at_us >=
@@ -1058,7 +1413,7 @@ ActiveView ViewForScreen(UiScreen screen)
         case UiScreen::kZoneDetail: return ActiveView::kDetail;
         case UiScreen::kIdle: return ActiveView::kIdle;
         case UiScreen::kSetup: return ActiveView::kSetup;
-        case UiScreen::kWifi:
+        case UiScreen::kWifi: return ActiveView::kWifi;
         case UiScreen::kHvac:
         case UiScreen::kZigbee:
         case UiScreen::kMatterOrHap:
@@ -1079,6 +1434,7 @@ lv_obj_t *ActiveRoot()
         case ActiveView::kDetail: return g_detail.root;
         case ActiveView::kIdle: return g_idle.root;
         case ActiveView::kSetup: return g_setup.root;
+        case ActiveView::kWifi: return g_wifi.root;
         case ActiveView::kSection: return g_section.root;
         case ActiveView::kNone: return nullptr;
     }
@@ -1091,14 +1447,23 @@ void ClearWidgetReferences()
     g_zones = {};
     g_detail = {};
     g_setup = {};
+    g_wifi = {};
     g_section = {};
     g_idle = {};
+    g_wifi_badge = nullptr;
 }
 
 void EnsureActiveView()
 {
     const ActiveView requested = ViewForScreen(g_model.screen);
-    if (requested == g_active_view) return;
+    bool wifi_refresh = false;
+    if (requested == ActiveView::kWifi && g_active_view == requested) {
+        const WifiSnapshot snapshot = WifiManager::Instance().GetSnapshot();
+        wifi_refresh = g_rendered_wifi_page != g_wifi_page ||
+            (g_wifi_page == WifiPage::kChoose &&
+             snapshot.scan_generation != g_rendered_wifi_generation);
+    }
+    if (requested == g_active_view && !wifi_refresh) return;
 
     lv_obj_t *old_root = ActiveRoot();
     if (old_root != nullptr) lv_obj_delete(old_root);
@@ -1112,6 +1477,10 @@ void EnsureActiveView()
         case ActiveView::kDetail: CreateDetail(screen); break;
         case ActiveView::kIdle: CreateIdle(screen); break;
         case ActiveView::kSetup: CreateSetup(screen); break;
+        case ActiveView::kWifi:
+            CreateWifi(screen);
+            g_rendered_wifi_page = g_wifi_page;
+            break;
         case ActiveView::kSection: CreateSection(screen); break;
         case ActiveView::kNone: return;
     }
@@ -1369,9 +1738,94 @@ void HandleAction(const UiAction &action)
             QueueCommand(action);
             break;
         case UiActionType::kBeginWifiScan:
+            g_wifi_page = WifiPage::kChoose;
             if (WifiManager::Instance().Scan() != ESP_OK) {
                 ESP_LOGW(kTag, "Wi-Fi scan request was not accepted");
             }
+            break;
+        case UiActionType::kCancelWifiScan:
+            if (WifiManager::Instance().CancelScan() != ESP_OK) {
+                ESP_LOGW(kTag, "Wi-Fi scan cancellation was not accepted");
+            }
+            g_wifi_page = WifiPage::kStatus;
+            break;
+        case UiActionType::kSetWifiEnabled: {
+            const bool enable = action.value != 0;
+            if (WifiManager::Instance().SetEnabled(enable) != ESP_OK) {
+                ESP_LOGW(kTag, "Wi-Fi power change was not accepted");
+            }
+            ClearWifiPassword();
+            g_wifi_page = WifiPage::kStatus;
+            if (enable &&
+                !WifiManager::Instance().GetSnapshot().provisioned) {
+                g_wifi_page = WifiPage::kChoose;
+                if (WifiManager::Instance().Scan() != ESP_OK) {
+                    ESP_LOGW(kTag, "Wi-Fi scan after enabling failed");
+                }
+            }
+            break;
+        }
+        case UiActionType::kReconnectWifi:
+            if (WifiManager::Instance().Reconnect() != ESP_OK) {
+                ESP_LOGW(kTag, "Wi-Fi reconnect was not accepted");
+                g_wifi_page = WifiPage::kStatus;
+            } else {
+                g_wifi_page = WifiPage::kProgress;
+            }
+            break;
+        case UiActionType::kSelectWifiNetwork: {
+            const WifiSnapshot snapshot = WifiManager::Instance().GetSnapshot();
+            const std::size_t index = static_cast<std::size_t>(action.value);
+            if (index >= snapshot.networks.size() ||
+                !snapshot.networks[index].supported) {
+                ESP_LOGW(kTag, "Invalid or unsupported Wi-Fi selection");
+                break;
+            }
+            g_selected_wifi = snapshot.networks[index];
+            ClearWifiPassword();
+            g_wifi_page = WifiPage::kPassword;
+            break;
+        }
+        case UiActionType::kSubmitWifiPassword: {
+            const std::size_t length = strnlen(g_wifi_password.data(),
+                                               g_wifi_password.size());
+            const bool password_required =
+                g_selected_wifi.auth_mode != WIFI_AUTH_OPEN &&
+                g_selected_wifi.auth_mode != WIFI_AUTH_OWE;
+            if ((password_required && (length < 8 || length > 63)) ||
+                (!password_required && length != 0)) {
+                ESP_LOGW(kTag, "Wi-Fi password did not meet network requirements");
+                ClearWifiPassword();
+                break;
+            }
+            std::string password(g_wifi_password.data(), length);
+            ClearWifiPassword();
+            const esp_err_t err = WifiManager::Instance().Connect(
+                g_selected_wifi, password);
+            volatile char *secret = password.empty() ? nullptr : password.data();
+            for (std::size_t index = 0; index < password.size(); ++index) {
+                secret[index] = 0;
+            }
+            password.clear();
+            if (err == ESP_OK) {
+                g_wifi_page = WifiPage::kProgress;
+            } else {
+                ESP_LOGW(kTag, "Wi-Fi connection request was not accepted");
+            }
+            break;
+        }
+        case UiActionType::kWifiBack:
+            ClearWifiPassword();
+            g_wifi_page = g_wifi_page == WifiPage::kPassword
+                              ? WifiPage::kChoose
+                              : WifiPage::kStatus;
+            break;
+        case UiActionType::kForgetWifi:
+            ClearWifiPassword();
+            if (WifiManager::Instance().ForgetNetwork() != ESP_OK) {
+                ESP_LOGW(kTag, "Wi-Fi forget request failed");
+            }
+            g_wifi_page = WifiPage::kStatus;
             break;
         case UiActionType::kBeginControllerScan:
             g_discovery = {true, false, false, 1, esp_timer_get_time()};
@@ -1781,7 +2235,7 @@ void RenderSection()
                 static char wifi_detail[220];
                 std::snprintf(wifi_detail, sizeof(wifi_detail),
                               "One station is shared by Matter and CCM. "
-                              "%u networks found · generation %lu. "
+                              "%u networks found - generation %lu. "
                               "SSID, password and IP are intentionally hidden.",
                               static_cast<unsigned>(wifi.networks.size()),
                               static_cast<unsigned long>(wifi.scan_generation));
@@ -1965,6 +2419,63 @@ void RenderSection()
                           ProfileLabel());
 }
 
+void RenderWifi()
+{
+    RenderWifiBadge();
+    if (g_wifi.status == nullptr || g_wifi.detail == nullptr) return;
+    const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
+    const char *status = "Not configured";
+    uint32_t color = kSending;
+    if (!wifi.enabled || wifi.user_disabled) {
+        status = "Wi-Fi Off";
+        color = kMuted;
+    } else if (wifi.state == WifiConnectionState::kConnected) {
+        status = g_wifi_page == WifiPage::kProgress ? "Connected" : "Ready";
+        color = kReady;
+    } else if (wifi.state == WifiConnectionState::kConnecting) {
+        status = "Connecting";
+    } else if (wifi.state == WifiConnectionState::kFailed) {
+        status = "Couldn't connect";
+        color = kOffline;
+    } else if (wifi.provisioned) {
+        status = "Attention";
+        color = kOffline;
+    }
+    lv_label_set_text(g_wifi.status, status);
+    lv_obj_set_style_text_color(g_wifi.status, lv_color_hex(color), 0);
+
+    static char detail[640];
+    if (g_wifi_page == WifiPage::kProgress) {
+        const unsigned step =
+            wifi.stage == WifiConnectStage::kAssociating ? 1 :
+            wifi.stage == WifiConnectStage::kAuthenticating ? 2 :
+            wifi.stage == WifiConnectStage::kDhcp ? 3 :
+            wifi.stage == WifiConnectStage::kCommitting ||
+            wifi.stage == WifiConnectStage::kConnected ? 4 : 0;
+        std::snprintf(detail, sizeof(detail),
+                      "%s\n\n%s Associate\n%s Authenticate\n%s DHCP address\n%s Save network\n\n%s",
+                      wifi.ssid.empty() ? g_selected_wifi.ssid.c_str() : wifi.ssid.c_str(),
+                      step >= 1 ? "[ok]" : "[ ]", step >= 2 ? "[ok]" : "[ ]",
+                      step >= 3 ? "[ok]" : "[ ]", step >= 4 ? "[ok]" : "[ ]",
+                      wifi.message.c_str());
+    } else if (!wifi.enabled || wifi.user_disabled) {
+        std::snprintf(detail, sizeof(detail),
+                      "Radio disabled by user. Matter, CCM, cloud, network time and remote control are offline.\n\nSaved network and Matter fabrics are retained.");
+    } else {
+        const char *ipv6 = wifi.ipv6_addresses.empty()
+                               ? "Not assigned"
+                               : wifi.ipv6_addresses.front().c_str();
+        std::snprintf(detail, sizeof(detail),
+                      "Network  %s\nSecurity  %s\nSignal  %d dBm | %d/4\nHostname  %s\nIPv4  %s\nIPv6  %s\n\n%s",
+                      wifi.ssid.empty() ? "Not configured" : wifi.ssid.c_str(),
+                      WifiSecurityLabel(wifi.auth_mode), wifi.rssi,
+                      WifiBars(wifi.rssi), wifi.hostname.c_str(),
+                      wifi.ipv4_address.empty() ? "Not assigned" : wifi.ipv4_address.c_str(),
+                      ipv6, wifi.message.c_str());
+    }
+    lv_label_set_text(g_wifi.detail, detail);
+}
+
 void RenderIdle()
 {
     const int64_t seconds = esp_timer_get_time() / 1000000;
@@ -2013,9 +2524,11 @@ void Render()
             SetVisible(g_idle.wallpaper, g_model.wallpaper_enabled);
             break;
         case ActiveView::kSetup: RenderSetup(); break;
+        case ActiveView::kWifi: RenderWifi(); break;
         case ActiveView::kSection: RenderSection(); break;
         case ActiveView::kNone: break;
     }
+    RenderWifiBadge();
 }
 
 void ControllerTask(void *)

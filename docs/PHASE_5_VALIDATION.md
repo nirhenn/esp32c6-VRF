@@ -1,7 +1,6 @@
 # Phase 5 validation record
 
-Status: **software, rollback, and boot-stability gates green; final Zigbee
-re-admission and complete visual route acceptance pending**
+Status: **Phase 5 closeout approved with explicitly deferred overall-QA gates**
 
 This record separates automated evidence from direct target observation. It
 contains no Wi-Fi credentials, commissioning payload, board MAC address,
@@ -21,6 +20,29 @@ network identifier, controller URL, or unsanitized serial capture.
   zone hold, ±2-pixel shift, brightness control, and wallpaper preference;
 - safe Dim fallback. AMOLED Off is disabled until CST92xx wake is proven.
 
+## Wi-Fi touchscreen integration and accepted deferral
+
+Issue `#31` integrated the bounded 2.4 GHz scan list into the single-resident
+production view. Target testing confirmed aligned scan rows, SSID selection,
+masked password entry with hold-to-reveal, visible Back and Cancel paths, and
+secure transient-buffer clearing. The password-screen Cancel path was corrected
+to use a fixed foreground action bar outside page scrolling and was confirmed
+on the target display. The implementation attaches to the Matter-owned station;
+it does not create a second Wi-Fi interface or erase fabrics.
+
+On 2026-12-14 the product owner explicitly deferred the following items to the
+overall QA phase instead of treating them as Phase 5 merge blockers:
+
+- dedicated connection-progress, failure/retry, and success/Done screens;
+- user cancellation of an in-progress network switch with automatic rollback;
+- wrong-password, unavailable-AP, DHCP-failure, and two-access-point rollback
+  hardware scenarios;
+- 25 repeated scan/open/cancel/connect cycles, power-cycle persistence, and the
+  30-minute Wi-Fi/Matter/Zigbee/UI coexistence soak.
+
+These are unverified deferred requirements, not passing evidence. Issue `#31`
+remains the traceability record for overall QA until they are completed.
+
 ## Automated evidence
 
 | Gate | Result |
@@ -28,9 +50,9 @@ network identifier, controller URL, or unsanitized serial capture.
 | Host, ASan/UBSan, simulator, and profile composition | passed; four simulator scenarios and UI core passed |
 | Repository and secret preflight | passed; no credential, backup, generated-toolchain, or oversized artifact staged |
 | Shell syntax checks | passed |
-| `zigbee-matter` build | passed; 3,081,120 bytes; SHA-256 `15e1d7e4d7331fa3952e352e020460d69c5399f4f3929512706667e3bfa2ca19` |
-| `zigbee-hap` build | passed; 2,372,336 bytes; SHA-256 `a61db6abc9abdd59a07cfa7db5849a1dd50b2a2d4dd42ecf4b09750f656cdfaa` |
-| `zigbee-probe` build | passed; 2,370,496 bytes; SHA-256 `5e7d7b6d7ba8dfc6d50a3d82c9ac0dcea0e76320c0aacde25fc93c837e08e9b8` |
+| `zigbee-matter` build | passed; 3,105,872 bytes; SHA-256 `931c8124ebba33e85e99c0f9d1f36b1136addc3dfca5953422db7fc90ef8b6ec` |
+| `zigbee-hap` build | passed; 2,403,552 bytes; SHA-256 `7cd35b98a8d41cd212792a5a530aedda70c34803113a5f2c0849a35e83a76553` |
+| `zigbee-probe` build | passed; 2,401,696 bytes; SHA-256 `8c232d91e4eb0f3a1c69d1c60cbbe5e02468026f7931cd6ebb4b4265f584deef` |
 | Embedded RGB565 wallpaper | passed; 460,800 bytes; SHA-256 `5274187a6ab3982d9b4c9af658989f6ca35ca4b2af02504b3f75c3133dc021b5` |
 | Exact-board rollback image | passed; 16,777,216 bytes; documented SHA-256 matched |
 | Factory application rollback image | passed; 6,291,456 bytes; documented SHA-256 matched |
@@ -137,3 +159,5 @@ watchdog event.
   ownership and preservation rules across every protocol.
 - Panel Off stays disabled until the CST92xx interrupt can wake the target
   reliably; Dim is the Phase 5 shipping behavior.
+- Complete Wi-Fi network-switch transaction UX and its extended fault/persistence
+  matrix are deferred to overall QA under issue `#31`.

@@ -35,6 +35,13 @@ bool IsKnownActionType(UiActionType type)
         case UiActionType::kAdvanceSetup:
         case UiActionType::kDeferSetup:
         case UiActionType::kBeginWifiScan:
+        case UiActionType::kCancelWifiScan:
+        case UiActionType::kSetWifiEnabled:
+        case UiActionType::kReconnectWifi:
+        case UiActionType::kSelectWifiNetwork:
+        case UiActionType::kSubmitWifiPassword:
+        case UiActionType::kWifiBack:
+        case UiActionType::kForgetWifi:
         case UiActionType::kBeginControllerScan:
         case UiActionType::kCancelControllerScan:
         case UiActionType::kBeginManualControllerEntry:
@@ -82,6 +89,10 @@ bool IsValidAction(const UiAction &action)
                        kMaximumDashboardPages;
         case UiActionType::kSetPower:
             return action.value == 0 || action.value == 1;
+        case UiActionType::kSetWifiEnabled:
+            return action.value == 0 || action.value == 1;
+        case UiActionType::kSelectWifiNetwork:
+            return action.value >= 0 && action.value < 20;
         case UiActionType::kSetMode:
             return zone_core::IsValidHvacMode(
                 static_cast<zone_core::HvacMode>(action.value));
