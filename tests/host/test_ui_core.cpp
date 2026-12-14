@@ -206,6 +206,21 @@ void VerifyActionValidation()
     reset.zone_id = 9;
     assert(IsValidAction(reset));
 
+    UiAction electra_device{};
+    electra_device.type = UiActionType::kElectraToggleDevice;
+    electra_device.value = 0;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 19;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 20;
+    assert(!IsValidAction(electra_device));
+    electra_device.value = -1;
+    assert(!IsValidAction(electra_device));
+
+    UiAction electra_exit{};
+    electra_exit.type = UiActionType::kElectraExit;
+    assert(IsValidAction(electra_exit));
+
     UiAction unknown{};
     unknown.type = static_cast<UiActionType>(255);
     assert(!IsValidAction(unknown));

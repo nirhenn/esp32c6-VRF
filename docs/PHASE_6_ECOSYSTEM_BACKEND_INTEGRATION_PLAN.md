@@ -82,10 +82,13 @@ read-only; enable commands only after identity and telemetry mapping pass.
 Gate: the three expected devices have stable non-crossing identities, telemetry
 remains bounded and fresh, and no account data appears in artifacts or logs.
 
-Progress (2026-12-14): E1 build isolation is implemented. A clean
-`zigbee-probe / electra-cloud` build excludes the CCM component and links only
-the Electra backend identity. The HTTPS client and attended login are not yet
-implemented and this image is not ready to flash for account validation.
+Progress (2026-12-14): E1 build isolation and the E2-E4 implementation slices
+are present. A clean `zigbee-probe / electra-cloud` build excludes CCM and
+includes the verified-HTTPS C++ client, attended phone/SMS provisioning,
+encrypted credential persistence, A/C discovery/selection, telemetry polling,
+and confirmed power/mode/fan/setpoint writes. Software gates pass; owner-
+attended production-account validation and the E5 coexistence soak remain
+required before Electra support is declared complete.
 
 ### 6E — review and exact-board closeout
 

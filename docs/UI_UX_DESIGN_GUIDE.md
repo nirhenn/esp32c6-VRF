@@ -414,6 +414,13 @@ all on the panel:
    not stored.
 4. Fetch the account's devices; select and name zones.
 
+Every Electra screen has a working *Back* or *Cancel*. SMS resend is guarded
+for 60 seconds. Device selection shows the bounded account inventory and
+rejects a seventh selected A/C. The connected screen provides Refresh and a
+three-second *Reset account* action. Reset removes only the Electra IMEI,
+token, device bindings and runtime session; it retains Wi-Fi, Zigbee,
+Matter/HomeKit and display settings.
+
 An expired token stops automatic retries and asks the user for a new SMS code.
 Cloud loss shows last values as Stale, never as fresh. *Electra account reset*
 clears only the Electra binding.

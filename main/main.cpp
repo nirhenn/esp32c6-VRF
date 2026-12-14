@@ -18,6 +18,9 @@
 #include "system_telemetry.h"
 #include "wifi_manager.h"
 #include "zigbee_probe.h"
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+#include "electra_cloud/electra_cloud.h"
+#endif
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
 #elif CONFIG_APP_PROFILE_ZIGBEE_HAP
@@ -176,6 +179,13 @@ extern "C" void app_main(void)
         return;
     }
     ProductionUi_ProtocolReady();
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    const esp_err_t electra_result = electra_cloud::Manager::Instance().Initialize();
+    if (electra_result != ESP_OK) {
+        HandleStartupFailure("Electra Cloud worker", electra_result, pending_ota);
+        return;
+    }
+#endif
     if (pending_ota) {
         const esp_err_t validation_result =
             esp_ota_mark_app_valid_cancel_rollback();

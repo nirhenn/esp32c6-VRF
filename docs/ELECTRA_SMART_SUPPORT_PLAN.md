@@ -170,6 +170,14 @@ The client must:
 - redact phone numbers, tokens, SIDs, OTPs, and complete payloads from logs;
 - preserve unknown `OPER` fields received from the device.
 
+The C++ port is pinned to upstream `pyElectra` revision
+`2a9fa77bd4a0043755d30b2a76c8bb2cd430b2ed` (reviewed 2026-12-14). It ports
+authentication, SID, inventory, telemetry and whole-`OPER` command behavior
+into `components/electra_cloud`; Python is not embedded in the firmware.
+Device records tolerate a missing `deviceToken`, and temperature fields accept
+both normalized and x256 representations, matching the reviewed upstream
+compatibility behavior.
+
 The reference example disables TLS certificate verification. The firmware
 must not reproduce that behavior. Certificate-validation failure is a hard
 connectivity failure and must not trigger an insecure retry.
@@ -333,6 +341,11 @@ expected three AC units with distinct stable identities and polls them for at
 least one hour without a lockout, leak, reset, secret exposure, or optimistic
 state update.
 
+Implementation status (2026-12-14): the C++ verified-HTTPS client, bounded
+16 KiB response handling, token/SID exchange, A/C-only inventory, telemetry
+decoder and 60-second polling worker are implemented and build successfully.
+The attended production-account and one-hour polling gate remains open.
+
 ### E3 - touchscreen provisioning
 
 - Implement phone, OTP, device-selection, reset, and failure-recovery screens.
@@ -340,6 +353,12 @@ state update.
 
 Gate: fresh setup, reboot, token reuse, invalid OTP, expired token, account
 lockout, and scoped reset behave correctly without logging secrets.
+
+Implementation status (2026-12-14): phone entry, SMS request, OTP entry,
+60-second resend guard, discovery, six-device selection, encrypted-NVS
+persistence, failure recovery, Back/Cancel and three-second Electra-only reset
+are implemented. Phone and OTP buffers are erased after enqueue and never
+enter the shared UI model or logs. Live owner-attended validation remains open.
 
 ### E4 - commands and confirmation
 
@@ -351,6 +370,11 @@ lockout, and scoped reset behave correctly without logging secrets.
 Gate: repeated local UI and ecosystem commands plus app/remote-originated
 changes converge without wrong-zone writes or false confirmation.
 
+Implementation status (2026-12-14): power, mode, fan and whole-degree
+setpoint writes preserve unknown `OPER` fields, serialize on the cloud worker,
+wait for the upstream settle interval, and report success only after fresh
+telemetry. The live three-device non-crossing command gate remains open.
+
 ### E5 - system and resource validation
 
 - Run Wi-Fi/cloud/UI/Zigbee and Matter or HAP concurrently.
@@ -360,6 +384,18 @@ changes converge without wrong-zone writes or false confirmation.
 
 Gate: every selected product profile maintains its documented memory margin,
 survives the soak interval, and remains controllable after bounded recovery.
+
+Initial hardware evidence (2026-12-14): the `zigbee-probe/electra-cloud`
+image booted on the ESP32-C6-Touch-AMOLED-2.16, restored the development Wi-Fi
+connection, obtained DHCP, initialized the wallpaper UI, and registered six
+Zigbee endpoints. An initial stack-protection reset was traced to the bounded
+Electra snapshot and initial LVGL construction sharing the 3584-byte ESP-IDF
+main-task stack. The six-zone snapshot was moved to static storage and the
+Electra backend alone now selects an 8192-byte main stack. The corrected image
+ran for the observed 62-second boot check with a 2444-byte main-stack reserve,
+healthy watchdog, stable heap minimum of 93064 bytes, and no reboot. This is
+boot validation only; the attended login, 30-minute coexistence soak, one-hour
+poll, outage recovery, and OTA gates remain open.
 
 ### E6 - release decision
 
