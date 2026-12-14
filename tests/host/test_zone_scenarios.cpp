@@ -93,7 +93,7 @@ void VerifyPopulationBoundaries()
     VerifyPopulation(0, 0);
     VerifyPopulation(1, 1);
     VerifyPopulation(6, 6);
-    VerifyPopulation(8, 8);
+    VerifyPopulation(8, 6);
 
     ZoneId next_id = 500;
     ZoneRegistry registry(NextId, &next_id);
@@ -102,7 +102,7 @@ void VerifyPopulationBoundaries()
     for (std::size_t index = 0; index < kMaxEnabledZones; ++index) {
         assert(registry.SetZoneEnabled(ids[index], true) == Status::kOk);
     }
-    assert(registry.SetZoneEnabled(ids[8], true) ==
+    assert(registry.SetZoneEnabled(ids[kMaxEnabledZones], true) ==
            Status::kCapacityExceeded);
     assert(registry.DiscoveredCount() == 9);
     assert(registry.EnabledCount() == kMaxEnabledZones);
@@ -271,8 +271,8 @@ int main()
 {
     static_assert(kMaxDiscoveredZones == 64,
                   "Phase 3 discovery capacity changed unexpectedly");
-    static_assert(kMaxEnabledZones == 8,
-                  "Phase 3 enabled-zone capacity changed unexpectedly");
+    static_assert(kMaxEnabledZones == 6,
+                  "Six-zone product capacity changed unexpectedly");
     static_assert(kCommandResultCapacity == 32,
                   "Phase 3 result ledger capacity changed unexpectedly");
 

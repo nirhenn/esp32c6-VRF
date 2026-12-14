@@ -8,7 +8,7 @@
 namespace zone_core {
 
 constexpr std::size_t kMaxDiscoveredZones = 64;
-constexpr std::size_t kMaxEnabledZones = 8;
+constexpr std::size_t kMaxEnabledZones = 6;
 constexpr std::size_t kZoneNameCapacity = 32;
 constexpr std::size_t kRoomNameCapacity = 32;
 constexpr std::size_t kControllerAddressCapacity = 64;

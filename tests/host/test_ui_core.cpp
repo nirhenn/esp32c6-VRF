@@ -44,7 +44,7 @@ void VerifyPopulationsAndPages()
         snapshots[index] = Snapshot(index);
     }
 
-    for (const std::size_t count : {0U, 1U, 4U, 6U, 8U}) {
+    for (const std::size_t count : {0U, 1U, 4U, 6U}) {
         UiModel model{};
         assert(BuildZoneModels(snapshots.data(), count, &model) ==
                UiModelStatus::kOk);
