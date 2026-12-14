@@ -86,3 +86,12 @@ UI model, typed action boundary, screen/setup slices, hardware gates, and exit
 criteria are recorded in
 [the Phase 5 plan](PHASE_5_PRODUCTION_UI_PLAN.md). Umbrella issue `#22` tracks
 focused issues `#23`–`#29`.
+
+## Phase 6 branch
+
+Phase 6 is developed on `codex/phase-6-ecosystem-integration` from merged
+`main`. Umbrella issue `#32` governs six-zone migration issue `#33`, CCM-backed
+protocol integration issue `#34`, Electra Smart backend issue `#35`, and
+review/closeout issue `#36`. The emulator/live-hardware boundary, attended
+Electra login policy, delivery slices, and gates are recorded in
+[the Phase 6 plan](PHASE_6_ECOSYSTEM_BACKEND_INTEGRATION_PLAN.md).

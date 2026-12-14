@@ -3,7 +3,7 @@
 This workspace targets the **Waveshare ESP32-C6-Touch-AMOLED-2.16** with
 16 MB flash and a 480 × 480 CO5300 AMOLED touch display. It is the development
 baseline for a touchscreen controller that discovers Electra/Midea CCM VRF
-indoor units and exposes up to eight selected zones through Zigbee plus native
+indoor units and exposes up to six selected zones through Zigbee plus native
 Matter or HomeKit HAP firmware profiles.
 
 It contains three deliberately separate baselines:
@@ -165,7 +165,7 @@ production provisioning work is tracked in
 
 The [documentation index](docs/README.md) links the authoritative multi-zone
 DDD, implementation plan, UI/UX specification, recovery record, and security
-work. The design discovers all 64 CCM slots, lets the user enable up to eight,
+work. The design discovers all 64 CCM slots, lets the user enable up to six,
 and exposes each selected zone independently through the Zemismart Zigbee hub
 and either native Matter or native HomeKit HAP.
 

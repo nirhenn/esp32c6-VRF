@@ -49,6 +49,22 @@ The UI and ecosystem transports must expose the selected backend honestly.
 Electra Cloud must never be described as local control or as a direct
 connection to the air conditioner's LAN address.
 
+### 2.1 Development and production-account policy
+
+Development may target the production Electra Smart service because no
+equivalent development environment is available. Every live authentication is
+an explicit, attended, manual opt-in: the firmware must not initiate OTP login
+from CI, an unattended test, or compiled developer credentials. The owner
+enters the registered phone number and OTP at test time.
+
+The current validation account is expected to enumerate three AC units. Tests
+must verify three distinct stable device identities and prevent cross-device
+commands; this expected count is not a credential and does not replace bounded
+handling of other valid inventory sizes. Phone numbers, OTPs, IMEIs, tokens,
+SIDs, device IDs, and unsanitized production responses remain local and must
+not be committed, attached to issues, or written to ordinary logs. Deterministic
+host and CI tests use reviewed, sanitized fixtures or an injected transport.
+
 ## 3. Build composition
 
 Add an HVAC-backend Kconfig choice independent of `APP_BUILD_PROFILE`:
@@ -159,7 +175,8 @@ First-time Electra setup is an explicit touchscreen flow:
 3. Generate one stable client IMEI and request an SMS OTP.
 4. Collect and validate the OTP.
 5. Store the returned token and stable IMEI in encrypted application NVS.
-6. Fetch the account inventory and let the user select up to eight devices.
+6. Fetch the account inventory and let the user select up to six devices. The
+   current production-account validation expects three AC units.
 7. Persist selected device IDs, names, and stable zone assignments.
 
 The phone number and OTP are ephemeral unless the API proves the phone number
@@ -303,8 +320,10 @@ composition tests reject both/neither backend; existing zone-core tests pass.
   telemetry decoding, staleness, and redacted diagnostics.
 - Use injected transport fixtures for deterministic host tests.
 
-Gate: a live account can enumerate the intended device and poll it for at
-least one hour without a lockout, leak, reset, or optimistic state update.
+Gate: after an explicit attended login, the production account enumerates the
+expected three AC units with distinct stable identities and polls them for at
+least one hour without a lockout, leak, reset, secret exposure, or optimistic
+state update.
 
 ### E3 - touchscreen provisioning
 
@@ -351,7 +370,8 @@ Electra Smart support is complete only when:
 - an Electra image contains no CCM client and a CCM image contains no Electra
   client;
 - first-time OTP provisioning and post-reboot token reuse succeed;
-- up to eight selected account devices receive stable, non-crossing zones;
+- up to six selected account devices receive stable, non-crossing zones, and
+  the attended production-account gate discovers the expected three AC units;
 - supported controls work and are reported only after telemetry confirmation;
 - whole-degree setpoint and per-device capability limits reach every UI and
   ecosystem transport;
