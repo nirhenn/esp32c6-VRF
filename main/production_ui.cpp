@@ -20,6 +20,7 @@
 #include "nvs.h"
 
 #include "build_profile.h"
+#include "hvac_backend/backend.h"
 #include "simulated_zones.h"
 #include "ui_core/ui_action_queue.h"
 #include "ui_core/ui_model.h"
@@ -235,12 +236,16 @@ std::mutex g_telemetry_mutex;
 
 const char *ProfileLabel()
 {
+    static char label[48];
+    const char *protocol = "zigbee-probe";
     switch (GetBuildProfile()) {
-        case BuildProfile::kZigbeeMatter: return "zigbee-matter · ccm15";
-        case BuildProfile::kZigbeeHap: return "zigbee-hap · ccm15";
-        case BuildProfile::kZigbeeProbe: return "zigbee-probe · ccm15";
+        case BuildProfile::kZigbeeMatter: protocol = "zigbee-matter"; break;
+        case BuildProfile::kZigbeeHap: protocol = "zigbee-hap"; break;
+        case BuildProfile::kZigbeeProbe: break;
     }
-    return "Development build";
+    std::snprintf(label, sizeof(label), "%s · %s", protocol,
+                  hvac_backend::SelectedBackendDescriptor().id);
+    return label;
 }
 
 ui_core::UiProfile ProfileValue()
@@ -2046,7 +2051,7 @@ void RenderZones()
         g_zones.card_actions[card]->action.zone_id = zone.id;
     }
     lv_label_set_text_fmt(
-        g_zones.connectivity, "Wi-Fi %s · CCM %s · Zigbee %s · Eco %s",
+        g_zones.connectivity, "Wi-Fi %s · HVAC %s · Zigbee %s · Eco %s",
         SubsystemLabel(g_model.connectivity.wifi),
         SubsystemLabel(g_model.connectivity.ccm),
         SubsystemLabel(g_model.connectivity.zigbee),
@@ -2095,7 +2100,7 @@ void RenderDetail()
         lv_obj_set_style_text_color(g_detail.target_note,
                                     lv_color_hex(kSending), 0);
     } else {
-        lv_label_set_text(g_detail.target_note, "Confirmed by simulated CCM");
+        lv_label_set_text(g_detail.target_note, "Confirmed by simulation");
         lv_obj_set_style_text_color(g_detail.target_note, lv_color_hex(kMuted),
                                     0);
     }
@@ -2234,7 +2239,7 @@ void RenderSection()
                 const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
                 static char wifi_detail[220];
                 std::snprintf(wifi_detail, sizeof(wifi_detail),
-                              "One station is shared by Matter and CCM. "
+                              "One station is shared by Matter and HVAC. "
                               "%u networks found - generation %lu. "
                               "SSID, password and IP are intentionally hidden.",
                               static_cast<unsigned>(wifi.networks.size()),
@@ -2248,6 +2253,15 @@ void RenderSection()
             break;
         case UiScreen::kHvac:
             title = "HVAC & Zones";
+            if (hvac_backend::SelectedBackendDescriptor().kind ==
+                hvac_backend::Kind::kElectraCloud) {
+                state = UiSubsystemState::kNotConfigured;
+                detail = "Electra Smart · verified HTTPS cloud. Account login, "
+                         "SMS verification and device selection arrive in the "
+                         "attended provisioning slice; no credentials are "
+                         "compiled into this image.";
+                break;
+            }
             state = g_discovery.confirmed ? UiSubsystemState::kReady
                                           : (g_discovery.scanning
                                                  ? UiSubsystemState::kConnecting
@@ -2263,7 +2277,7 @@ void RenderSection()
                     hvac_detail, sizeof(hvac_detail),
                     "CCM-15 · local HTTP · %s. Read-only scan checks 64 "
                     "slots; 6 detected, 6 online, 6 enabled, 0 missing. "
-                    "Eight-zone product limit; a ninth selection is rejected.",
+                    "Six-zone product limit; a seventh selection is rejected.",
                     phase);
                 detail = hvac_detail;
                 UiAction scan{};
@@ -2368,7 +2382,14 @@ void RenderSection()
             break;
         case UiScreen::kDevice:
             title = "Device";
-            detail = "Build profile and CCM backend are read-only. Reflash to change.";
+            {
+                static char device_detail[180];
+                std::snprintf(device_detail, sizeof(device_detail),
+                              "Build profile and %s backend are read-only. "
+                              "Reflash to change.",
+                              hvac_backend::SelectedBackendDescriptor().display_name);
+                detail = device_detail;
+            }
             break;
         case UiScreen::kDiagnostics:
             title = "Diagnostics";
@@ -2460,7 +2481,7 @@ void RenderWifi()
                       wifi.message.c_str());
     } else if (!wifi.enabled || wifi.user_disabled) {
         std::snprintf(detail, sizeof(detail),
-                      "Radio disabled by user. Matter, CCM, cloud, network time and remote control are offline.\n\nSaved network and Matter fabrics are retained.");
+                      "Radio disabled by user. Matter, HVAC, network time and remote control are offline.\n\nSaved network and Matter fabrics are retained.");
     } else {
         const char *ipv6 = wifi.ipv6_addresses.empty()
                                ? "Not assigned"

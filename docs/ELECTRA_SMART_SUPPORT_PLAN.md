@@ -1,7 +1,15 @@
 # Electra Smart cloud backend support plan
 
-Status: **proposed; not implemented**
+Status: **implementation started; E1 boundary and build isolation in progress**
 Recorded: **2026-12-06**
+
+Implementation update (2026-12-14): the mutually exclusive Kconfig/build axis,
+backend-neutral boundary, selected-backend identity, isolated build directory,
+and complete CCM component exclusion are implemented on the Phase 6 branch.
+The `zigbee-probe / electra-cloud` image builds successfully and identifies
+itself as cloud-dependent. No Electra authentication, production API traffic,
+credential persistence, inventory, or commands are implemented by this E1
+slice; those remain behind the attended E2/E3 gates.
 
 This plan defines an optional Electra Smart HVAC backend for the ESP32-C6 VRF
 bridge. It supplements the canonical

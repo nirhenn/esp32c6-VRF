@@ -21,7 +21,7 @@ set(app_private_requirements
         nvs_flash
         esp-zigbee-lib
         esp_coex)
-list(APPEND app_private_requirements zone_core ui_core)
+list(APPEND app_private_requirements zone_core ui_core hvac_backend)
 set(app_private_include_dirs ".")
 
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")

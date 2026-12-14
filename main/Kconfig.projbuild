@@ -18,6 +18,21 @@ config APP_PROFILE_ZIGBEE_PROBE
 
 endchoice
 
+choice APP_HVAC_BACKEND
+    prompt "HVAC backend"
+    default APP_HVAC_BACKEND_CCM15
+    help
+        Select exactly one HVAC transport for this firmware image. CCM-15 and
+        Electra Smart Cloud are intentionally build-time exclusive.
+
+config APP_HVAC_BACKEND_CCM15
+    bool "Local CCM-15"
+
+config APP_HVAC_BACKEND_ELECTRA_CLOUD
+    bool "Electra Smart cloud"
+
+endchoice
+
 config APP_ZIGBEE_PROBE_STEERING_RETRY_SECONDS
     int "Zigbee steering retry interval (seconds)"
     range 5 300

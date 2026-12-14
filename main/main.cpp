@@ -12,6 +12,7 @@
 #include "lvgl_bsp.h"
 #include "lvgl.h"
 #include "build_profile.h"
+#include "hvac_backend/backend.h"
 #include "power_bsp.h"
 #include "production_ui.h"
 #include "system_telemetry.h"
@@ -112,7 +113,20 @@ void Brightness_Test(void *arg) {
 
 extern "C" void app_main(void)
 {
-    ESP_LOGI(TAG, "Starting profile: %s", BuildProfileName());
+    const hvac_backend::Descriptor &backend =
+        hvac_backend::SelectedBackendDescriptor();
+    const bool backend_matches_kconfig =
+        (GetHvacBackendProfile() == HvacBackendProfile::kCcm15 &&
+         backend.kind == hvac_backend::Kind::kCcm15) ||
+        (GetHvacBackendProfile() == HvacBackendProfile::kElectraCloud &&
+         backend.kind == hvac_backend::Kind::kElectraCloud);
+    if (!hvac_backend::IsValidDescriptor(backend) ||
+        !backend_matches_kconfig) {
+        ESP_LOGE(TAG, "Invalid HVAC backend composition");
+        return;
+    }
+    ESP_LOGI(TAG, "Starting profile: %s; HVAC backend: %s",
+             BuildProfileName(), backend.id);
     WifiManager &wifi = WifiManager::Instance();
     const bool pending_ota = IsPendingOtaVerification();
     Custom_PmicPortInit(&user_i2cbus,0x34);

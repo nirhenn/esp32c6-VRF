@@ -82,6 +82,11 @@ read-only; enable commands only after identity and telemetry mapping pass.
 Gate: the three expected devices have stable non-crossing identities, telemetry
 remains bounded and fresh, and no account data appears in artifacts or logs.
 
+Progress (2026-12-14): E1 build isolation is implemented. A clean
+`zigbee-probe / electra-cloud` build excludes the CCM component and links only
+the Electra backend identity. The HTTPS client and attended login are not yet
+implemented and this image is not ready to flash for account validation.
+
 ### 6E — review and exact-board closeout
 
 Run host and sanitizer tests, profile composition, repository/secret checks,
