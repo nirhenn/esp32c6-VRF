@@ -4,6 +4,9 @@ Status: **in progress**
 
 Tracking: umbrella issue `#32`; six-zone contract `#33`; CCM-backed protocol
 routing `#34`; optional Electra Smart backend `#35`; review and closeout `#36`.
+Electra optimization is split into persistent HTTPS `#38`, latency evidence
+`#39`, adaptive readback `#40`, and per-zone pending UI `#41`, governed by
+`ELECTRA_COMMAND_OPTIMIZATION_WORKFLOW.md`.
 
 ## 1. Outcome and boundaries
 
@@ -89,6 +92,10 @@ encrypted credential persistence, A/C discovery/selection, telemetry polling,
 and confirmed power/mode/fan/setpoint writes. Software gates pass; owner-
 attended production-account validation and the E5 coexistence soak remain
 required before Electra support is declared complete.
+
+The command-latency and pending-UI follow-up uses issues `#38`--`#41`. Transport
+reuse and measurement precede any polling-cadence change; UI responsiveness may
+proceed in parallel but must preserve the final confirmed-state contract.
 
 ### 6E — review and exact-board closeout
 

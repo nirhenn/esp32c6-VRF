@@ -95,3 +95,7 @@ protocol integration issue `#34`, Electra Smart backend issue `#35`, and
 review/closeout issue `#36`. The emulator/live-hardware boundary, attended
 Electra login policy, delivery slices, and gates are recorded in
 [the Phase 6 plan](PHASE_6_ECOSYSTEM_BACKEND_INTEGRATION_PLAN.md).
+Electra command optimization uses focused issues `#38`--`#41` and stacked PRs
+targeting the Phase 6 integration branch. Its baseline/candidate measurement,
+compressor-safety, security, and rollback gates are recorded in
+[the Electra optimization workflow](ELECTRA_COMMAND_OPTIMIZATION_WORKFLOW.md).

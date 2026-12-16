@@ -38,6 +38,9 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
   compile-time alternative Electra Cloud HVAC backend, including provisioning,
   security, state confirmation, delivery phases, and acceptance gates.
+- [Electra command optimization workflow](ELECTRA_COMMAND_OPTIMIZATION_WORKFLOW.md)
+  — issue-backed HTTPS reuse, latency benchmarking, adaptive readback, per-zone
+  pending UI, safety gates, and rollback sequence.
 - [Tuya Zigbee product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md) — Tuya portal
   settings, the six-zone 46-active-DP model and legacy portal reservations,
   gateway conversion strategy, pairing, authorization, panel operation, and
