@@ -20,6 +20,7 @@
 #include "nvs.h"
 
 #include "build_profile.h"
+#include "hvac_backend/backend.h"
 #include "simulated_zones.h"
 #include "ui_core/ui_action_queue.h"
 #include "ui_core/ui_model.h"
@@ -27,6 +28,9 @@
 #include "wifi_manager.h"
 #include "wallpaper_asset.h"
 #include "zigbee_probe.h"
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+#include "electra_cloud/electra_cloud.h"
+#endif
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
 #endif
@@ -170,6 +174,16 @@ struct WifiWidgets {
     std::array<ActionBinding *, 20> network_actions{};
 };
 
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+struct ElectraWidgets {
+    lv_obj_t *root = nullptr;
+    lv_obj_t *status = nullptr;
+    lv_obj_t *detail = nullptr;
+    lv_obj_t *input = nullptr;
+    lv_obj_t *list = nullptr;
+};
+#endif
+
 struct IdleWidgets {
     lv_obj_t *root = nullptr;
     lv_obj_t *wallpaper = nullptr;
@@ -187,6 +201,9 @@ enum class ActiveView : uint8_t {
     kIdle,
     kSetup,
     kWifi,
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    kElectra,
+#endif
     kSection,
 };
 
@@ -200,6 +217,12 @@ struct DiscoveryUiState {
 
 ui_core::UiActionQueue g_actions;
 UiModel g_model{};
+// Keep the bridge snapshot off the ESP-IDF main-task stack.  The Electra
+// account snapshot is already roughly 2 KiB; combining it with six complete
+// ZoneSnapshot values in RefreshModel() overflowed the default 3584-byte main
+// stack during first boot.
+std::array<zone_core::ZoneSnapshot, zone_core::kMaxEnabledZones>
+    g_zone_snapshots{};
 std::array<PendingAction, zone_core::kMaxEnabledZones> g_pending{};
 std::array<ActionBinding, 96> g_bindings{};
 std::size_t g_binding_count = 0;
@@ -209,6 +232,14 @@ DetailWidgets g_detail{};
 SetupWidgets g_setup{};
 SectionWidgets g_section{};
 WifiWidgets g_wifi{};
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+ElectraWidgets g_electra{};
+std::array<char, electra_cloud::kPhoneCapacity> g_electra_phone{};
+std::array<char, electra_cloud::kOtpCapacity> g_electra_otp{};
+uint32_t g_rendered_electra_generation = 0;
+electra_cloud::ProvisioningState g_rendered_electra_state =
+    electra_cloud::ProvisioningState::kStarting;
+#endif
 IdleWidgets g_idle{};
 lv_obj_t *g_wifi_badge = nullptr;
 WifiPage g_wifi_page = WifiPage::kStatus;
@@ -235,12 +266,16 @@ std::mutex g_telemetry_mutex;
 
 const char *ProfileLabel()
 {
+    static char label[48];
+    const char *protocol = "zigbee-probe";
     switch (GetBuildProfile()) {
-        case BuildProfile::kZigbeeMatter: return "zigbee-matter · ccm15";
-        case BuildProfile::kZigbeeHap: return "zigbee-hap · ccm15";
-        case BuildProfile::kZigbeeProbe: return "zigbee-probe · ccm15";
+        case BuildProfile::kZigbeeMatter: protocol = "zigbee-matter"; break;
+        case BuildProfile::kZigbeeHap: protocol = "zigbee-hap"; break;
+        case BuildProfile::kZigbeeProbe: break;
     }
-    return "Development build";
+    std::snprintf(label, sizeof(label), "%s · %s", protocol,
+                  hvac_backend::SelectedBackendDescriptor().id);
+    return label;
 }
 
 ui_core::UiProfile ProfileValue()
@@ -1328,6 +1363,210 @@ void CreateWifi(lv_obj_t *screen)
     BindHold(forget, forget_action, kScopedResetHoldUs);
 }
 
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+void SecureClearElectra(void *data, std::size_t size)
+{
+    volatile uint8_t *bytes = static_cast<volatile uint8_t *>(data);
+    while (size-- > 0) *bytes++ = 0;
+}
+
+void ClearElectraInput()
+{
+    SecureClearElectra(g_electra_phone.data(), g_electra_phone.size());
+    SecureClearElectra(g_electra_otp.data(), g_electra_otp.size());
+    if (g_electra.input == nullptr) return;
+    const char *text = lv_textarea_get_text(g_electra.input);
+    const std::size_t length = text == nullptr ? 0 : std::strlen(text);
+    SecureClearElectra(const_cast<char *>(text), length);
+    lv_textarea_set_text(g_electra.input, "");
+}
+
+const char *ElectraStateLabel(electra_cloud::ProvisioningState state)
+{
+    using electra_cloud::ProvisioningState;
+    switch (state) {
+        case ProvisioningState::kStarting: return "Starting";
+        case ProvisioningState::kAccountRequired: return "Account required";
+        case ProvisioningState::kRequestingOtp: return "Sending SMS";
+        case ProvisioningState::kAwaitingOtp: return "Enter SMS code";
+        case ProvisioningState::kValidatingOtp: return "Validating";
+        case ProvisioningState::kDiscovering: return "Finding A/C units";
+        case ProvisioningState::kSelectingDevices: return "Select A/C units";
+        case ProvisioningState::kReady: return "Connected";
+        case ProvisioningState::kLockedOut: return "Sign-in required";
+        case ProvisioningState::kFailed: return "Attention";
+    }
+    return "Attention";
+}
+
+void ElectraSubmitInput(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || g_electra.input == nullptr) return;
+    const electra_cloud::Snapshot snapshot =
+        electra_cloud::Manager::Instance().GetSnapshot();
+    const char *text = lv_textarea_get_text(g_electra.input);
+    const bool otp = snapshot.state == electra_cloud::ProvisioningState::kAwaitingOtp;
+    char *target = otp ? g_electra_otp.data() : g_electra_phone.data();
+    const std::size_t capacity = otp ? g_electra_otp.size() : g_electra_phone.size();
+    SecureClearElectra(target, capacity);
+    const std::size_t length = text == nullptr ? 0 : strnlen(text, capacity - 1);
+    std::memcpy(target, text, length);
+    SecureClearElectra(const_cast<char *>(text), text == nullptr ? 0 : std::strlen(text));
+    lv_textarea_set_text(g_electra.input, "");
+    UiAction action{};
+    action.type = otp ? UiActionType::kElectraSubmitOtp
+                      : UiActionType::kElectraRequestOtp;
+    if (g_actions.Push(action) != UiActionStatus::kOk) {
+        SecureClearElectra(target, capacity);
+        g_queue_full.store(true);
+    }
+}
+
+void CreateElectra(lv_obj_t *screen)
+{
+    const electra_cloud::Snapshot snapshot =
+        electra_cloud::Manager::Instance().GetSnapshot();
+    g_rendered_electra_generation = snapshot.generation;
+    g_rendered_electra_state = snapshot.state;
+    g_electra.root = lv_obj_create(screen);
+    StyleRoot(g_electra.root);
+    lv_obj_set_scrollable(g_electra.root, false);
+
+    lv_obj_t *header = lv_obj_create(g_electra.root);
+    lv_obj_remove_style_all(header);
+    lv_obj_set_size(header, LV_PCT(100), 48);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_t *back = Button(header, "< Setup", 92, 48);
+    UiAction exit{};
+    exit.type = UiActionType::kElectraExit;
+    Bind(back, exit);
+    lv_obj_t *title = lv_label_create(header);
+    lv_obj_set_width(title, 230);
+    lv_label_set_text(title, "Electra Smart");
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    CreateWifiBadge(header, 112);
+
+    lv_obj_t *card = lv_obj_create(g_electra.root);
+    lv_obj_set_size(card, LV_PCT(100), 96);
+    StyleSurface(card);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(card, 12, 0);
+    lv_obj_set_style_pad_gap(card, 6, 0);
+    g_electra.status = lv_label_create(card);
+    lv_obj_set_style_text_font(g_electra.status, &lv_font_montserrat_16, 0);
+    g_electra.detail = lv_label_create(card);
+    lv_obj_set_width(g_electra.detail, LV_PCT(100));
+    lv_label_set_long_mode(g_electra.detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(g_electra.detail, lv_color_hex(kMuted), 0);
+
+    using electra_cloud::ProvisioningState;
+    const bool phone_page = snapshot.state == ProvisioningState::kAccountRequired ||
+                            snapshot.state == ProvisioningState::kFailed ||
+                            snapshot.state == ProvisioningState::kLockedOut;
+    const bool otp_page = snapshot.state == ProvisioningState::kAwaitingOtp;
+    if (phone_page || otp_page) {
+        g_electra.input = lv_textarea_create(g_electra.root);
+        lv_obj_set_size(g_electra.input, LV_PCT(100), 50);
+        lv_textarea_set_one_line(g_electra.input, true);
+        lv_textarea_set_accepted_chars(g_electra.input, "0123456789");
+        lv_textarea_set_max_length(g_electra.input,
+            otp_page ? electra_cloud::kOtpCapacity - 1
+                     : electra_cloud::kPhoneCapacity - 1);
+        lv_textarea_set_placeholder_text(g_electra.input,
+            otp_page ? "SMS code" : "Registered phone (digits only)");
+        lv_obj_t *keyboard = lv_keyboard_create(g_electra.root);
+        lv_obj_set_size(keyboard, LV_PCT(100), 190);
+        lv_keyboard_set_mode(keyboard, LV_KEYBOARD_MODE_NUMBER);
+        lv_keyboard_set_textarea(keyboard, g_electra.input);
+        lv_obj_t *actions = lv_obj_create(g_electra.root);
+        lv_obj_remove_style_all(actions);
+        lv_obj_set_size(actions, LV_PCT(100), 48);
+        lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_gap(actions, 8, 0);
+        UiAction cancel{};
+        cancel.type = UiActionType::kElectraExit;
+        Bind(Button(actions, "Cancel", otp_page ? 140 : 220, 48), cancel);
+        if (otp_page) {
+            UiAction resend{};
+            resend.type = UiActionType::kElectraResendOtp;
+            Bind(Button(actions, "Resend", 140, 48), resend);
+        }
+        lv_obj_t *submit = Button(actions, otp_page ? "Verify" : "Send SMS",
+                                  otp_page ? 140 : 220, 48, true);
+        lv_obj_add_event_cb(submit, ElectraSubmitInput, LV_EVENT_CLICKED, nullptr);
+        return;
+    }
+
+    if (snapshot.state == ProvisioningState::kSelectingDevices ||
+        snapshot.state == ProvisioningState::kReady) {
+        g_electra.list = lv_obj_create(g_electra.root);
+        lv_obj_set_size(g_electra.list, LV_PCT(100), 230);
+        StyleSurface(g_electra.list, 12);
+        lv_obj_set_flex_flow(g_electra.list, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_all(g_electra.list, 8, 0);
+        lv_obj_set_style_pad_gap(g_electra.list, 6, 0);
+        lv_obj_set_scroll_dir(g_electra.list, LV_DIR_VER);
+        for (std::size_t index = 0; index < snapshot.device_count; ++index) {
+            const auto &device = snapshot.devices[index];
+            char label[80] = {};
+            std::snprintf(label, sizeof(label), "%s  %s",
+                          device.selected ? "[x]" : "[ ]", device.name.data());
+            lv_obj_t *button = Button(g_electra.list, label, 414, 48,
+                                      device.selected);
+            UiAction toggle{};
+            toggle.type = UiActionType::kElectraToggleDevice;
+            toggle.value = static_cast<int32_t>(index);
+            Bind(button, toggle);
+        }
+        if (snapshot.device_count == 0) {
+            lv_obj_t *empty = lv_label_create(g_electra.list);
+            lv_label_set_text(empty, "No Electra A/C units found");
+        }
+        lv_obj_t *actions = lv_obj_create(g_electra.root);
+        lv_obj_remove_style_all(actions);
+        lv_obj_set_size(actions, LV_PCT(100), 48);
+        lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_gap(actions, 8, 0);
+        UiAction refresh{};
+        refresh.type = UiActionType::kElectraRefreshDevices;
+        Bind(Button(actions, "Refresh", 140, 48), refresh);
+        if (snapshot.state == ProvisioningState::kSelectingDevices) {
+            UiAction save{};
+            save.type = UiActionType::kElectraCommitDevices;
+            Bind(Button(actions, "Save selection", 292, 48, true), save);
+        } else {
+            UiAction reset{};
+            reset.type = UiActionType::kElectraResetAccount;
+            BindHold(Button(actions, "Reset account 3s", 292, 48), reset,
+                     kScopedResetHoldUs);
+        }
+        return;
+    }
+
+    lv_obj_t *busy = lv_label_create(g_electra.root);
+    lv_obj_set_width(busy, LV_PCT(100));
+    lv_obj_set_style_text_align(busy, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(busy, "Please wait - cloud request in progress");
+    UiAction cancel{};
+    cancel.type = UiActionType::kElectraExit;
+    Bind(Button(g_electra.root, "Cancel", 448, 48), cancel);
+}
+
+void RenderElectra()
+{
+    const electra_cloud::Snapshot snapshot =
+        electra_cloud::Manager::Instance().GetSnapshot();
+    lv_label_set_text(g_electra.status, ElectraStateLabel(snapshot.state));
+    lv_label_set_text(g_electra.detail, snapshot.message.data());
+    const uint32_t color = snapshot.state == electra_cloud::ProvisioningState::kReady
+                               ? kReady
+                               : (snapshot.state == electra_cloud::ProvisioningState::kFailed ||
+                                  snapshot.state == electra_cloud::ProvisioningState::kLockedOut)
+                                     ? kOffline : kSending;
+    lv_obj_set_style_text_color(g_electra.status, lv_color_hex(color), 0);
+}
+#endif
+
 void CreateIdle(lv_obj_t *screen)
 {
     g_idle.root = lv_obj_create(screen);
@@ -1415,6 +1654,11 @@ ActiveView ViewForScreen(UiScreen screen)
         case UiScreen::kSetup: return ActiveView::kSetup;
         case UiScreen::kWifi: return ActiveView::kWifi;
         case UiScreen::kHvac:
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+            if (hvac_backend::SelectedBackendDescriptor().kind ==
+                hvac_backend::Kind::kElectraCloud) return ActiveView::kElectra;
+#endif
+            return ActiveView::kSection;
         case UiScreen::kZigbee:
         case UiScreen::kMatterOrHap:
         case UiScreen::kDisplay:
@@ -1435,6 +1679,9 @@ lv_obj_t *ActiveRoot()
         case ActiveView::kIdle: return g_idle.root;
         case ActiveView::kSetup: return g_setup.root;
         case ActiveView::kWifi: return g_wifi.root;
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+        case ActiveView::kElectra: return g_electra.root;
+#endif
         case ActiveView::kSection: return g_section.root;
         case ActiveView::kNone: return nullptr;
     }
@@ -1448,6 +1695,9 @@ void ClearWidgetReferences()
     g_detail = {};
     g_setup = {};
     g_wifi = {};
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    g_electra = {};
+#endif
     g_section = {};
     g_idle = {};
     g_wifi_badge = nullptr;
@@ -1463,7 +1713,18 @@ void EnsureActiveView()
             (g_wifi_page == WifiPage::kChoose &&
              snapshot.scan_generation != g_rendered_wifi_generation);
     }
-    if (requested == g_active_view && !wifi_refresh) return;
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    bool electra_refresh = false;
+    if (requested == ActiveView::kElectra && g_active_view == requested) {
+        const electra_cloud::Snapshot snapshot =
+            electra_cloud::Manager::Instance().GetSnapshot();
+        electra_refresh = snapshot.generation != g_rendered_electra_generation ||
+                          snapshot.state != g_rendered_electra_state;
+    }
+#else
+    constexpr bool electra_refresh = false;
+#endif
+    if (requested == g_active_view && !wifi_refresh && !electra_refresh) return;
 
     lv_obj_t *old_root = ActiveRoot();
     if (old_root != nullptr) lv_obj_delete(old_root);
@@ -1481,6 +1742,9 @@ void EnsureActiveView()
             CreateWifi(screen);
             g_rendered_wifi_page = g_wifi_page;
             break;
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+        case ActiveView::kElectra: CreateElectra(screen); break;
+#endif
         case ActiveView::kSection: CreateSection(screen); break;
         case ActiveView::kNone: return;
     }
@@ -1502,6 +1766,52 @@ void BuildSnapshots(std::array<zone_core::ZoneSnapshot,
                                zone_core::kMaxEnabledZones> *snapshots,
                     std::size_t *count)
 {
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    const electra_cloud::Snapshot cloud =
+        electra_cloud::Manager::Instance().GetSnapshot();
+    *count = 0;
+    for (std::size_t device_index = 0;
+         device_index < cloud.device_count && *count < snapshots->size();
+         ++device_index) {
+        const electra_cloud::Device &source = cloud.devices[device_index];
+        if (!source.selected) continue;
+        uint64_t identity = 1469598103934665603ULL;
+        for (const char *cursor = source.id.data(); *cursor != '\0'; ++cursor) {
+            identity ^= static_cast<uint8_t>(*cursor);
+            identity *= 1099511628211ULL;
+        }
+        if (identity == zone_core::kInvalidZoneId) identity = 1;
+        auto &snapshot = (*snapshots)[(*count)++];
+        snapshot = {};
+        snapshot.configuration.id = identity;
+        snapshot.configuration.ccm_index = static_cast<uint8_t>(device_index);
+        snapshot.configuration.enabled = true;
+        snapshot.configuration.capabilities = zone_core::kCapabilityPower |
+            zone_core::kCapabilityMode | zone_core::kCapabilityFan |
+            zone_core::kCapabilityCoolingSetpoint |
+            zone_core::kCapabilityHeatingSetpoint |
+            zone_core::kCapabilityLocalTemperature;
+        std::snprintf(snapshot.configuration.name.data(),
+                      snapshot.configuration.name.size(), "%s",
+                      source.name.data());
+        snapshot.confirmed.initialized = source.telemetry_valid;
+        snapshot.confirmed.online = source.online;
+        snapshot.confirmed.values.power = source.power;
+        snapshot.confirmed.values.mode =
+            static_cast<zone_core::HvacMode>(source.power ? source.mode : 0);
+        snapshot.confirmed.values.fan =
+            static_cast<zone_core::FanMode>(source.fan);
+        snapshot.confirmed.values.cooling_setpoint_centi_c =
+            source.setpoint_centi_c;
+        snapshot.confirmed.values.heating_setpoint_centi_c =
+            source.setpoint_centi_c;
+        snapshot.confirmed.local_temperature_centi_c =
+            source.room_temperature_centi_c;
+        snapshot.confirmed.version = cloud.generation;
+        snapshot.confirmed.last_success_us = esp_timer_get_time();
+    }
+    return;
+#endif
     *count = SimulatedZoneStore::Instance().Count();
     for (std::size_t index = 0; index < *count; ++index) {
         SimulatedZone source{};
@@ -1585,7 +1895,27 @@ void RefreshConnectivity()
             g_model.connectivity.wifi = UiSubsystemState::kNotConfigured;
             break;
     }
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    switch (electra_cloud::Manager::Instance().GetSnapshot().state) {
+        case electra_cloud::ProvisioningState::kReady:
+            g_model.connectivity.ccm = UiSubsystemState::kReady;
+            break;
+        case electra_cloud::ProvisioningState::kRequestingOtp:
+        case electra_cloud::ProvisioningState::kValidatingOtp:
+        case electra_cloud::ProvisioningState::kDiscovering:
+            g_model.connectivity.ccm = UiSubsystemState::kConnecting;
+            break;
+        case electra_cloud::ProvisioningState::kFailed:
+        case electra_cloud::ProvisioningState::kLockedOut:
+            g_model.connectivity.ccm = UiSubsystemState::kAttention;
+            break;
+        default:
+            g_model.connectivity.ccm = UiSubsystemState::kNotConfigured;
+            break;
+    }
+#else
     g_model.connectivity.ccm = UiSubsystemState::kNotConfigured;
+#endif
     const ZigbeeProbeState zigbee = ZigbeeProbe_GetSnapshot().state;
     g_model.connectivity.zigbee =
         zigbee == ZigbeeProbeState::kJoined
@@ -1613,10 +1943,9 @@ void RefreshConnectivity()
 
 void RefreshModel()
 {
-    std::array<zone_core::ZoneSnapshot, zone_core::kMaxEnabledZones> snapshots{};
     std::size_t count = 0;
-    BuildSnapshots(&snapshots, &count);
-    ui_core::BuildZoneModels(snapshots.data(), count, &g_model);
+    BuildSnapshots(&g_zone_snapshots, &count);
+    ui_core::BuildZoneModels(g_zone_snapshots.data(), count, &g_model);
     RefreshConnectivity();
     if (g_queue_full.exchange(false)) {
         g_model.fault = ui_core::UiFault::kActionQueueFull;
@@ -1635,6 +1964,50 @@ std::size_t ZoneIndex(zone_core::ZoneId id)
 
 void QueueCommand(const UiAction &action)
 {
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    const electra_cloud::Snapshot cloud =
+        electra_cloud::Manager::Instance().GetSnapshot();
+    for (std::size_t index = 0; index < cloud.device_count; ++index) {
+        const auto &device = cloud.devices[index];
+        if (!device.selected) continue;
+        uint64_t identity = 1469598103934665603ULL;
+        for (const char *cursor = device.id.data(); *cursor != '\0'; ++cursor) {
+            identity ^= static_cast<uint8_t>(*cursor);
+            identity *= 1099511628211ULL;
+        }
+        if (identity == zone_core::kInvalidZoneId) identity = 1;
+        if (identity != action.zone_id) continue;
+        esp_err_t result = ESP_ERR_INVALID_ARG;
+        switch (action.type) {
+            case UiActionType::kSetPower:
+                result = electra_cloud::Manager::Instance().SetPower(
+                    index, action.value != 0);
+                break;
+            case UiActionType::kSetMode:
+                result = electra_cloud::Manager::Instance().SetMode(
+                    index, static_cast<uint8_t>(action.value));
+                break;
+            case UiActionType::kSetFan:
+                result = electra_cloud::Manager::Instance().SetFan(
+                    index, static_cast<uint8_t>(action.value));
+                break;
+            case UiActionType::kSetCoolingSetpoint:
+            case UiActionType::kSetHeatingSetpoint:
+                result = electra_cloud::Manager::Instance().SetSetpoint(
+                    index, static_cast<int16_t>(action.value));
+                break;
+            default:
+                break;
+        }
+        if (result != ESP_OK) {
+            ESP_LOGW(kTag, "Electra command rejected locally: %s",
+                     esp_err_to_name(result));
+        }
+        return;
+    }
+    ESP_LOGW(kTag, "Electra command zone not found");
+    return;
+#endif
     const std::size_t index = ZoneIndex(action.zone_id);
     if (index >= g_pending.size()) {
         return;
@@ -1844,6 +2217,71 @@ void HandleAction(const UiAction &action)
             g_discovery.confirmed = true;
             g_discovery.pass = 2;
             break;
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+        case UiActionType::kElectraRequestOtp: {
+            const esp_err_t result = electra_cloud::Manager::Instance().RequestOtp(
+                g_electra_phone.data());
+            SecureClearElectra(g_electra_phone.data(), g_electra_phone.size());
+            if (result != ESP_OK) ESP_LOGW(kTag, "Electra SMS request rejected: %s", esp_err_to_name(result));
+            break;
+        }
+        case UiActionType::kElectraSubmitOtp: {
+            const esp_err_t result = electra_cloud::Manager::Instance().SubmitOtp(
+                g_electra_otp.data());
+            SecureClearElectra(g_electra_otp.data(), g_electra_otp.size());
+            if (result != ESP_OK) ESP_LOGW(kTag, "Electra OTP submission rejected: %s", esp_err_to_name(result));
+            break;
+        }
+        case UiActionType::kElectraResendOtp:
+            electra_cloud::Manager::Instance().ResendOtp();
+            break;
+        case UiActionType::kElectraCancel:
+            ClearElectraInput();
+            electra_cloud::Manager::Instance().CancelProvisioning();
+            break;
+        case UiActionType::kElectraExit:
+            ClearElectraInput();
+            {
+                const auto state = electra_cloud::Manager::Instance()
+                                       .GetSnapshot().state;
+                if (state != electra_cloud::ProvisioningState::kReady &&
+                    state != electra_cloud::ProvisioningState::kSelectingDevices) {
+                    electra_cloud::Manager::Instance().CancelProvisioning();
+                }
+            }
+            g_model.screen = UiScreen::kSetup;
+            break;
+        case UiActionType::kElectraToggleDevice: {
+            const auto snapshot = electra_cloud::Manager::Instance().GetSnapshot();
+            const std::size_t index = static_cast<std::size_t>(action.value);
+            if (index < snapshot.device_count) {
+                electra_cloud::Manager::Instance().SetSelected(
+                    index, !snapshot.devices[index].selected);
+            }
+            break;
+        }
+        case UiActionType::kElectraCommitDevices:
+            electra_cloud::Manager::Instance().CommitSelection();
+            break;
+        case UiActionType::kElectraRefreshDevices:
+            electra_cloud::Manager::Instance().RefreshDevices();
+            break;
+        case UiActionType::kElectraResetAccount:
+            ClearElectraInput();
+            electra_cloud::Manager::Instance().ResetAccount();
+            break;
+#else
+        case UiActionType::kElectraRequestOtp:
+        case UiActionType::kElectraSubmitOtp:
+        case UiActionType::kElectraResendOtp:
+        case UiActionType::kElectraCancel:
+        case UiActionType::kElectraExit:
+        case UiActionType::kElectraToggleDevice:
+        case UiActionType::kElectraCommitDevices:
+        case UiActionType::kElectraRefreshDevices:
+        case UiActionType::kElectraResetAccount:
+            break;
+#endif
         case UiActionType::kBeginZigbeePairing:
             if (ZigbeeProbe_RequestSteering() != ESP_OK) {
                 ESP_LOGW(kTag, "Zigbee steering request was not accepted");
@@ -2046,7 +2484,7 @@ void RenderZones()
         g_zones.card_actions[card]->action.zone_id = zone.id;
     }
     lv_label_set_text_fmt(
-        g_zones.connectivity, "Wi-Fi %s · CCM %s · Zigbee %s · Eco %s",
+        g_zones.connectivity, "Wi-Fi %s · HVAC %s · Zigbee %s · Eco %s",
         SubsystemLabel(g_model.connectivity.wifi),
         SubsystemLabel(g_model.connectivity.ccm),
         SubsystemLabel(g_model.connectivity.zigbee),
@@ -2095,7 +2533,7 @@ void RenderDetail()
         lv_obj_set_style_text_color(g_detail.target_note,
                                     lv_color_hex(kSending), 0);
     } else {
-        lv_label_set_text(g_detail.target_note, "Confirmed by simulated CCM");
+        lv_label_set_text(g_detail.target_note, "Confirmed by simulation");
         lv_obj_set_style_text_color(g_detail.target_note, lv_color_hex(kMuted),
                                     0);
     }
@@ -2169,9 +2607,14 @@ void RenderSetup()
         SetEnabled(g_setup.advance, false);
         SetEnabled(g_setup.defer, false);
     } else {
-        lv_label_set_text(g_setup.progress,
-                          ui_core::SetupStepLabel(g_model.profile,
-                                                  g_setup_progress.step));
+        const char *step_label = ui_core::SetupStepLabel(
+            g_model.profile, g_setup_progress.step);
+        if (g_setup_progress.step == ui_core::SetupStep::kController &&
+            hvac_backend::SelectedBackendDescriptor().kind ==
+                hvac_backend::Kind::kElectraCloud) {
+            step_label = "Connect Electra Smart account";
+        }
+        lv_label_set_text(g_setup.progress, step_label);
         lv_label_set_text(
             g_setup.progress_detail,
             g_setup_progress.complete
@@ -2194,7 +2637,11 @@ void RenderSetup()
         UiSubsystemState::kReady, UiSubsystemState::kReady,
         UiSubsystemState::kReady, UiSubsystemState::kReady};
     const std::array<const char *, 8> events{
-        "station state", "controller state", "network state", "pairing state",
+        "station state",
+        hvac_backend::SelectedBackendDescriptor().kind ==
+                hvac_backend::Kind::kElectraCloud
+            ? "cloud account state" : "controller state",
+        "network state", "pairing state",
         "defaults active", "build fixed", "health available", "scoped actions"};
     for (std::size_t index = 0; index < states.size(); ++index) {
         lv_label_set_text_fmt(g_setup.statuses[index], "%s · %s",
@@ -2234,7 +2681,7 @@ void RenderSection()
                 const WifiSnapshot wifi = WifiManager::Instance().GetSnapshot();
                 static char wifi_detail[220];
                 std::snprintf(wifi_detail, sizeof(wifi_detail),
-                              "One station is shared by Matter and CCM. "
+                              "One station is shared by Matter and HVAC. "
                               "%u networks found - generation %lu. "
                               "SSID, password and IP are intentionally hidden.",
                               static_cast<unsigned>(wifi.networks.size()),
@@ -2248,6 +2695,15 @@ void RenderSection()
             break;
         case UiScreen::kHvac:
             title = "HVAC & Zones";
+            if (hvac_backend::SelectedBackendDescriptor().kind ==
+                hvac_backend::Kind::kElectraCloud) {
+                state = UiSubsystemState::kNotConfigured;
+                detail = "Electra Smart · verified HTTPS cloud. Account login, "
+                         "SMS verification and device selection arrive in the "
+                         "attended provisioning slice; no credentials are "
+                         "compiled into this image.";
+                break;
+            }
             state = g_discovery.confirmed ? UiSubsystemState::kReady
                                           : (g_discovery.scanning
                                                  ? UiSubsystemState::kConnecting
@@ -2263,7 +2719,7 @@ void RenderSection()
                     hvac_detail, sizeof(hvac_detail),
                     "CCM-15 · local HTTP · %s. Read-only scan checks 64 "
                     "slots; 6 detected, 6 online, 6 enabled, 0 missing. "
-                    "Eight-zone product limit; a ninth selection is rejected.",
+                    "Six-zone product limit; a seventh selection is rejected.",
                     phase);
                 detail = hvac_detail;
                 UiAction scan{};
@@ -2368,7 +2824,14 @@ void RenderSection()
             break;
         case UiScreen::kDevice:
             title = "Device";
-            detail = "Build profile and CCM backend are read-only. Reflash to change.";
+            {
+                static char device_detail[180];
+                std::snprintf(device_detail, sizeof(device_detail),
+                              "Build profile and %s backend are read-only. "
+                              "Reflash to change.",
+                              hvac_backend::SelectedBackendDescriptor().display_name);
+                detail = device_detail;
+            }
             break;
         case UiScreen::kDiagnostics:
             title = "Diagnostics";
@@ -2460,7 +2923,7 @@ void RenderWifi()
                       wifi.message.c_str());
     } else if (!wifi.enabled || wifi.user_disabled) {
         std::snprintf(detail, sizeof(detail),
-                      "Radio disabled by user. Matter, CCM, cloud, network time and remote control are offline.\n\nSaved network and Matter fabrics are retained.");
+                      "Radio disabled by user. Matter, HVAC, network time and remote control are offline.\n\nSaved network and Matter fabrics are retained.");
     } else {
         const char *ipv6 = wifi.ipv6_addresses.empty()
                                ? "Not assigned"
@@ -2525,6 +2988,9 @@ void Render()
             break;
         case ActiveView::kSetup: RenderSetup(); break;
         case ActiveView::kWifi: RenderWifi(); break;
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+        case ActiveView::kElectra: RenderElectra(); break;
+#endif
         case ActiveView::kSection: RenderSection(); break;
         case ActiveView::kNone: break;
     }

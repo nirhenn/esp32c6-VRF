@@ -74,6 +74,33 @@ public:
         slots[slot].size = size;
     }
 
+    void EnablePersistedZone(std::size_t slot, std::size_t zone_index)
+    {
+        constexpr std::size_t kHeaderSize = 24;
+        constexpr std::size_t kControllerPayloadSize =
+            sizeof(uint64_t) + sizeof(uint16_t) +
+            kControllerAddressCapacity + 1;
+        constexpr std::size_t kZonePayloadSize =
+            sizeof(uint64_t) + 1 + 1 + sizeof(uint16_t) +
+            kZoneNameCapacity + kRoomNameCapacity + 1 + sizeof(uint16_t) +
+            sizeof(uint32_t);
+        constexpr std::size_t kFlagsOffset = sizeof(uint64_t) + 1;
+        assert(slot < slots.size());
+        Slot &target = slots[slot];
+        assert(target.exists);
+        const std::size_t zone_count_offset =
+            kHeaderSize + sizeof(uint64_t) + sizeof(uint16_t) +
+            kControllerAddressCapacity;
+        assert(zone_count_offset < target.size);
+        assert(zone_index < target.data[zone_count_offset]);
+        const std::size_t flags_offset =
+            kHeaderSize + kControllerPayloadSize +
+            zone_index * kZonePayloadSize + kFlagsOffset;
+        assert(flags_offset < target.size);
+        target.data[flags_offset] |= 1U;
+        RewriteCrc(slot);
+    }
+
     void RewriteCrc(std::size_t slot)
     {
         assert(slot < slots.size());
@@ -217,6 +244,26 @@ int main()
     ZoneRegistry restored;
     assert(persistence.Load(&restored) == Status::kOk);
     AssertRestoredSixZones(&restored, ids);
+
+    // A structurally valid record from the former eight-zone contract must
+    // fail atomically when it contains a seventh enabled zone. Never silently
+    // discard or remap an enabled zone during the six-zone migration.
+    MemoryBlobStore legacy_store;
+    ZonePersistence legacy_persistence(legacy_store);
+    ZoneId legacy_next_id = 700;
+    ZoneRegistry legacy_source(NextId, &legacy_next_id);
+    SeedSixZones(&legacy_source);
+    ZoneId seventh_id = kInvalidZoneId;
+    assert(legacy_source.DiscoverZone(6, AllCapabilities(), "AC 7", "Room 7",
+                                      &seventh_id) == Status::kOk);
+    assert(legacy_persistence.Save(legacy_source) == Status::kOk);
+    legacy_store.EnablePersistedZone(0, 6);
+    ZoneId legacy_target_next_id = 800;
+    ZoneRegistry legacy_target(NextId, &legacy_target_next_id);
+    const auto legacy_target_ids = SeedSixZones(&legacy_target);
+    assert(legacy_persistence.Load(&legacy_target) == Status::kCorrupt);
+    assert(legacy_target.DiscoveredCount() == legacy_target_ids.size());
+    assert(legacy_target.EnabledCount() == legacy_target_ids.size());
 
     // Disabling the favorite clears the favorite invariant before encoding.
     MemoryBlobStore favorite_store;

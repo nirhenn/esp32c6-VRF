@@ -8,7 +8,7 @@ using namespace zone_core;
 int main()
 {
     static_assert(kMaxDiscoveredZones == 64);
-    static_assert(kMaxEnabledZones == 8);
+    static_assert(kMaxEnabledZones == 6);
     static_assert(std::is_trivially_copyable<ZoneSnapshot>::value);
 
     assert(IsValidTemperature(kMinimumTemperatureCentiC));

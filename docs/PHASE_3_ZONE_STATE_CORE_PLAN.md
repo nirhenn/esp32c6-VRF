@@ -9,7 +9,10 @@ encrypted persistence `#12`.
 ## 1. Objective and boundaries
 
 Phase 3 creates the protocol-neutral state core for up to 64 discovered CCM
-slots and eight enabled zones. It establishes stable identity, persistence,
+slots and eight enabled zones. This records the original Phase 3 implementation
+and verification baseline. The later product decision limits release images to
+six enabled zones; Phase 6 must reduce the capacity and reject a seventh while
+retaining the historical 8/9/64 fixtures as parser stress tests.
 confirmed-versus-requested state, bounded command handling, freshness, and
 deterministic simulation before any real CCM network traffic is introduced.
 
@@ -67,7 +70,8 @@ task stack.
 
 - store at most 64 discovered slots and reject a sixty-fifth without altering
   existing state;
-- enable at most eight zones and reject a ninth enabled selection atomically;
+- original Phase 3 behavior: enable at most eight zones and reject a ninth
+  atomically; superseded product behavior: enable six and reject a seventh;
 - index stable identities by controller binding and CCM slot;
 - retain configured but missing zones as offline until explicit removal;
 - restore the same identity when a missing slot returns on the same CCM;
@@ -145,7 +149,8 @@ discovered slots, plus rejection of a sixty-fifth.
 Host tests must prove:
 
 - zero-zone startup and the target six-zone configuration;
-- eight enabled zones are accepted and a ninth is rejected atomically;
+- historical evidence accepts eight and rejects a ninth; the Phase 6 migration
+  must add release-contract coverage accepting six and rejecting a seventh;
 - 64 discovered zones are retained and a sixty-fifth is rejected safely;
 - identity and protocol assignments survive save/load and simulated reboot;
 - DHCP changes do not alter identity;

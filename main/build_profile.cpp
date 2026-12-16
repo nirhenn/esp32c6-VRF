@@ -15,6 +15,19 @@ constexpr char kBuildProfileName[] = "zigbee-probe";
 #error "An application build profile must be selected"
 #endif
 
+#if CONFIG_APP_HVAC_BACKEND_CCM15 && CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+#error "CCM-15 and Electra Cloud cannot coexist in one firmware image"
+#elif CONFIG_APP_HVAC_BACKEND_CCM15
+constexpr HvacBackendProfile kHvacBackendProfile = HvacBackendProfile::kCcm15;
+constexpr char kHvacBackendProfileName[] = "ccm15";
+#elif CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+constexpr HvacBackendProfile kHvacBackendProfile =
+    HvacBackendProfile::kElectraCloud;
+constexpr char kHvacBackendProfileName[] = "electra-cloud";
+#else
+#error "An HVAC backend must be selected"
+#endif
+
 BuildProfile GetBuildProfile()
 {
     return kBuildProfile;
@@ -23,4 +36,14 @@ BuildProfile GetBuildProfile()
 const char *BuildProfileName()
 {
     return kBuildProfileName;
+}
+
+HvacBackendProfile GetHvacBackendProfile()
+{
+    return kHvacBackendProfile;
+}
+
+const char *HvacBackendProfileName()
+{
+    return kHvacBackendProfileName;
 }

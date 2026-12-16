@@ -16,8 +16,28 @@ CCM_SUSTAINED_BINARY="$BUILD_DIR/test_ccm15_sustained"
 CCM_DIALECT_BINARY="$BUILD_DIR/test_ccm15_dialect"
 CCM_DISCOVERY_BINARY="$BUILD_DIR/test_ccm15_discovery"
 UI_CORE_BINARY="$BUILD_DIR/test_ui_core"
+HVAC_CCM_BINARY="$BUILD_DIR/test_hvac_backend_ccm15"
+HVAC_ELECTRA_BINARY="$BUILD_DIR/test_hvac_backend_electra_cloud"
 
 mkdir -p "$BUILD_DIR"
+
+${CXX:-c++} -std=c++17 -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/hvac_backend/include" \
+    "$PROJECT_ROOT/tests/host/test_hvac_backend.cpp" \
+    "$PROJECT_ROOT/components/hvac_backend/backend_contract.cpp" \
+    "$PROJECT_ROOT/components/hvac_backend/ccm15_backend.cpp" \
+    -o "$HVAC_CCM_BINARY"
+
+"$HVAC_CCM_BINARY"
+
+${CXX:-c++} -std=c++17 -Wall -Wextra -Werror -DTEST_ELECTRA_CLOUD \
+    -I"$PROJECT_ROOT/components/hvac_backend/include" \
+    "$PROJECT_ROOT/tests/host/test_hvac_backend.cpp" \
+    "$PROJECT_ROOT/components/hvac_backend/backend_contract.cpp" \
+    "$PROJECT_ROOT/components/hvac_backend/electra_cloud_backend.cpp" \
+    -o "$HVAC_ELECTRA_BINARY"
+
+"$HVAC_ELECTRA_BINARY"
 
 ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -I"$PROJECT_ROOT/main" \

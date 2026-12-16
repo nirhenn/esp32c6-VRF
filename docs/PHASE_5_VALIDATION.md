@@ -60,9 +60,10 @@ remains the traceability record for overall QA until they are completed.
 | Read-only eFuse preflight | passed; HMAC key state unchanged, Secure Boot and flash encryption disabled, ROM download mode available |
 
 The existing Phase 4 host matrix covers 0/1/6/8/9/64 discovery inventories,
-malformed responses, cancellation, stable identities, missing/return, and the
-eight-enabled-zone ceiling. Phase 5 reuses that contract; it does not create a
-second parser or discovery state machine.
+malformed responses, cancellation, stable identities, and missing/return. Its
+eight-zone capacity result is retained only as historical stress evidence. The
+approved shipping ceiling is six, and Phase 6 must prove seventh-zone rejection
+without creating a second parser or discovery state machine.
 
 ## Rollback and target gate
 

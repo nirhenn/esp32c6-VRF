@@ -44,7 +44,7 @@ void VerifyPopulationsAndPages()
         snapshots[index] = Snapshot(index);
     }
 
-    for (const std::size_t count : {0U, 1U, 4U, 6U, 8U}) {
+    for (const std::size_t count : {0U, 1U, 4U, 6U}) {
         UiModel model{};
         assert(BuildZoneModels(snapshots.data(), count, &model) ==
                UiModelStatus::kOk);
@@ -205,6 +205,21 @@ void VerifyActionValidation()
     assert(!IsValidAction(reset));
     reset.zone_id = 9;
     assert(IsValidAction(reset));
+
+    UiAction electra_device{};
+    electra_device.type = UiActionType::kElectraToggleDevice;
+    electra_device.value = 0;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 19;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 20;
+    assert(!IsValidAction(electra_device));
+    electra_device.value = -1;
+    assert(!IsValidAction(electra_device));
+
+    UiAction electra_exit{};
+    electra_exit.type = UiActionType::kElectraExit;
+    assert(IsValidAction(electra_exit));
 
     UiAction unknown{};
     unknown.type = static_cast<UiActionType>(255);
