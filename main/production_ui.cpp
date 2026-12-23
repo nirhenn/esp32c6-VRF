@@ -68,6 +68,7 @@ constexpr int64_t kScopedResetHoldUs = 3LL * 1000 * 1000;
 constexpr int64_t kFactoryResetHoldUs = 5LL * 1000 * 1000;
 constexpr int64_t kIdleOpenHoldUs = 600LL * 1000;
 constexpr int64_t kWakeReleaseGuardUs = 200LL * 1000;
+constexpr int64_t kWakeInputQuarantineUs = 400LL * 1000;
 constexpr char kSetupNvsNamespace[] = "ui_setup";
 constexpr char kSetupNvsKey[] = "progress";
 constexpr char kTag[] = "production_ui";
@@ -260,6 +261,8 @@ std::atomic<int64_t> g_last_interaction_us{0};
 std::atomic<bool> g_panel_off{false};
 std::atomic<bool> g_idle_touch_active{false};
 std::atomic<int64_t> g_wake_restore_at_us{0};
+std::atomic<int64_t> g_wake_input_enable_at_us{0};
+lv_indev_t *g_wake_touch_indev = nullptr;
 std::mutex g_panel_power_mutex;
 int64_t g_next_panel_off_attempt_us = 0;
 int64_t g_idle_pressed_at_us = 0;
@@ -1667,16 +1670,34 @@ void CreateIdle(lv_obj_t *screen)
             if (g_idle_woke_from_off) {
                 if (code == LV_EVENT_RELEASED ||
                     code == LV_EVENT_PRESS_LOST) {
-                    g_wake_restore_at_us.store(
-                        esp_timer_get_time() + kWakeReleaseGuardUs);
+                    const int64_t released_at = esp_timer_get_time();
+                    lv_indev_t *indev = lv_indev_active();
+                    if (indev != nullptr) {
+                        // Clear LVGL's pressed/click/gesture bookkeeping and
+                        // quarantine this input device while the interactive
+                        // view is rebuilt. This prevents any trailing sample
+                        // or synthesized click from the wake contact from
+                        // targeting a newly created control.
+                        lv_indev_wait_release(indev);
+                        lv_indev_reset(indev, nullptr);
+                        lv_indev_enable(indev, false);
+                        g_wake_touch_indev = indev;
+                    }
+                    g_wake_restore_at_us.store(released_at +
+                                               kWakeReleaseGuardUs);
+                    g_wake_input_enable_at_us.store(
+                        released_at + kWakeInputQuarantineUs);
                     g_idle_pressed_at_us = 0;
                     g_idle_open_emitted = false;
                     g_idle_woke_from_off = false;
                     g_idle_touch_active.store(false);
                     ESP_LOGI(kTag,
-                             "WAKE_TOUCH_RELEASED restore_guard_ms=%lld",
+                             "WAKE_TOUCH_RELEASED restore_guard_ms=%lld "
+                             "input_quarantine_ms=%lld",
                              static_cast<long long>(
-                                 kWakeReleaseGuardUs / 1000));
+                                 kWakeReleaseGuardUs / 1000),
+                             static_cast<long long>(
+                                 kWakeInputQuarantineUs / 1000));
                 }
                 lv_event_stop_bubbling(event);
                 lv_event_stop_processing(event);
@@ -2133,6 +2154,13 @@ void ApplyPending(std::size_t index)
 
 void HandleAction(const UiAction &action)
 {
+    ESP_LOGI(kTag,
+             "UI_ACTION type=%u screen=%u zone=%u value=%ld scope=%u",
+             static_cast<unsigned>(action.type),
+             static_cast<unsigned>(action.screen),
+             static_cast<unsigned>(action.zone_id),
+             static_cast<long>(action.value),
+             static_cast<unsigned>(action.reset_scope));
     g_last_interaction_us.store(esp_timer_get_time());
     switch (action.type) {
         case UiActionType::kNavigate:
@@ -3088,6 +3116,23 @@ void ControllerTask(void *)
             HandleAction(wake);
             ESP_LOGI(kTag, "WAKE_TOUCH_CONSUMED contact_released=1");
         }
+        int64_t input_enable_at = g_wake_input_enable_at_us.load();
+        if (input_enable_at != 0 && wake_now >= input_enable_at &&
+            g_wake_input_enable_at_us.compare_exchange_strong(
+                input_enable_at, 0)) {
+            if (Lvgl_lock(pdMS_TO_TICKS(100)) == ESP_OK) {
+                if (g_wake_touch_indev != nullptr) {
+                    lv_indev_reset(g_wake_touch_indev, nullptr);
+                    lv_indev_enable(g_wake_touch_indev, true);
+                    g_wake_touch_indev = nullptr;
+                }
+                Lvgl_unlock();
+                ESP_LOGI(kTag, "WAKE_INPUT_READY new_contact_required=1");
+            } else {
+                g_wake_input_enable_at_us.store(
+                    esp_timer_get_time() + kControllerPeriodMs * 1000LL);
+            }
+        }
         for (std::size_t index = 0; index < g_pending.size(); ++index) {
             ApplyPending(index);
         }
@@ -3171,6 +3216,8 @@ esp_err_t ProductionUi_Init(const char *)
     g_panel_off.store(false);
     g_idle_touch_active.store(false);
     g_wake_restore_at_us.store(0);
+    g_wake_input_enable_at_us.store(0);
+    g_wake_touch_indev = nullptr;
     g_next_panel_off_attempt_us = 0;
     if (user_display != nullptr) {
         g_active_brightness = user_display->Get_Brightness();
