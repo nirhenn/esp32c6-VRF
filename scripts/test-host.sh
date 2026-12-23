@@ -18,6 +18,7 @@ CCM_DISCOVERY_BINARY="$BUILD_DIR/test_ccm15_discovery"
 UI_CORE_BINARY="$BUILD_DIR/test_ui_core"
 HVAC_CCM_BINARY="$BUILD_DIR/test_hvac_backend_ccm15"
 HVAC_ELECTRA_BINARY="$BUILD_DIR/test_hvac_backend_electra_cloud"
+ELECTRA_HTTP_TRANSPORT_BINARY="$BUILD_DIR/test_electra_http_transport"
 
 mkdir -p "$BUILD_DIR"
 
@@ -38,6 +39,14 @@ ${CXX:-c++} -std=c++17 -Wall -Wextra -Werror -DTEST_ELECTRA_CLOUD \
     -o "$HVAC_ELECTRA_BINARY"
 
 "$HVAC_ELECTRA_BINARY"
+
+${CXX:-c++} -std=c++17 -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/components/electra_cloud/include" \
+    "$PROJECT_ROOT/tests/host/test_electra_http_transport.cpp" \
+    "$PROJECT_ROOT/components/electra_cloud/http_transport.cpp" \
+    -o "$ELECTRA_HTTP_TRANSPORT_BINARY"
+
+"$ELECTRA_HTTP_TRANSPORT_BINARY"
 
 ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
     -I"$PROJECT_ROOT/main" \
