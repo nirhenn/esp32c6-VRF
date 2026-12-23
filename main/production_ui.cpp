@@ -23,6 +23,7 @@
 #include "hvac_backend/backend.h"
 #include "simulated_zones.h"
 #include "ui_core/ui_action_queue.h"
+#include "ui_core/display_idle.h"
 #include "ui_core/ui_model.h"
 #include "ui_core/setup_flow.h"
 #include "wifi_manager.h"
@@ -47,6 +48,7 @@ using ui_core::UiScreen;
 using ui_core::UiSubsystemState;
 using ui_core::UiZoneModel;
 using ui_core::UiZoneState;
+using ui_core::DisplayPowerState;
 
 constexpr uint32_t kControllerPeriodMs = 100;
 constexpr int64_t kReadbackDelayUs = 1200LL * 1000;
@@ -64,8 +66,9 @@ constexpr uint32_t kPrimaryText = 0x0A0D12;
 constexpr int64_t kSetupHoldUs = 2LL * 1000 * 1000;
 constexpr int64_t kScopedResetHoldUs = 3LL * 1000 * 1000;
 constexpr int64_t kFactoryResetHoldUs = 5LL * 1000 * 1000;
-constexpr int64_t kIdleTimeoutUs = 30LL * 1000 * 1000;
 constexpr int64_t kIdleOpenHoldUs = 600LL * 1000;
+constexpr int64_t kWakeReleaseGuardUs = 200LL * 1000;
+constexpr int64_t kWakeInputQuarantineUs = 400LL * 1000;
 constexpr char kSetupNvsNamespace[] = "ui_setup";
 constexpr char kSetupNvsKey[] = "progress";
 constexpr char kTag[] = "production_ui";
@@ -255,14 +258,49 @@ std::atomic<bool> g_controller_started{false};
 std::atomic<bool> g_protocol_ready{false};
 std::atomic<bool> g_queue_full{false};
 std::atomic<int64_t> g_last_interaction_us{0};
+std::atomic<bool> g_panel_off{false};
+std::atomic<bool> g_idle_touch_active{false};
+std::atomic<int64_t> g_wake_restore_at_us{0};
+std::atomic<int64_t> g_wake_input_enable_at_us{0};
+lv_indev_t *g_wake_touch_indev = nullptr;
+std::mutex g_panel_power_mutex;
+int64_t g_next_panel_off_attempt_us = 0;
 int64_t g_idle_pressed_at_us = 0;
 bool g_idle_open_emitted = false;
+bool g_idle_woke_from_off = false;
 uint8_t g_active_brightness = 80;
 std::size_t g_favorite_zone = 0;
 std::atomic<zone_core::ZoneId> g_favorite_zone_id{
     zone_core::kInvalidZoneId};
 SystemTelemetrySnapshot g_telemetry{};
 std::mutex g_telemetry_mutex;
+
+bool WakePanelHardware(bool *woke_from_off = nullptr)
+{
+    std::lock_guard<std::mutex> lock(g_panel_power_mutex);
+    const bool was_off = g_panel_off.load();
+    if (woke_from_off != nullptr) {
+        *woke_from_off = was_off;
+    }
+    if (user_display == nullptr) {
+        g_panel_off.store(false);
+        return true;
+    }
+
+    user_display->Set_Backlight(g_active_brightness);
+    if (!was_off) {
+        return true;
+    }
+
+    const esp_err_t result = user_display->SetDisplayEnabled(true);
+    if (result != ESP_OK) {
+        ESP_LOGE(kTag, "DISPLAY_WAKE_FAILED: %s", esp_err_to_name(result));
+        return false;
+    }
+    g_panel_off.store(false);
+    ESP_LOGI(kTag, "DISPLAY_ACTIVE touch_wake");
+    return true;
+}
 
 const char *ProfileLabel()
 {
@@ -1612,12 +1650,66 @@ void CreateIdle(lv_obj_t *screen)
         [](lv_event_t *event) {
             const lv_event_code_t code = lv_event_get_code(event);
             if (code == LV_EVENT_PRESSED) {
-                g_idle_pressed_at_us = esp_timer_get_time();
+                const int64_t now = esp_timer_get_time();
+                g_idle_touch_active.store(true);
+                g_last_interaction_us.store(now);
+                g_idle_pressed_at_us = now;
                 g_idle_open_emitted = false;
-                if (user_display != nullptr) {
-                    user_display->Set_Backlight(g_active_brightness);
+                WakePanelHardware(&g_idle_woke_from_off);
+                if (g_idle_woke_from_off) {
+                    // Keep the idle overlay alive until this physical contact
+                    // is released. The active view is deliberately not
+                    // restored here, so no control exists beneath the waking
+                    // finger while it is pressed.
+                    ESP_LOGI(kTag, "WAKE_TOUCH_ARMED awaiting_release=1");
+                    lv_event_stop_bubbling(event);
+                    lv_event_stop_processing(event);
+                    return;
                 }
-            } else if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
+            }
+            if (g_idle_woke_from_off) {
+                if (code == LV_EVENT_RELEASED ||
+                    code == LV_EVENT_PRESS_LOST) {
+                    const int64_t released_at = esp_timer_get_time();
+                    lv_indev_t *indev = lv_indev_active();
+                    if (indev != nullptr) {
+                        // Clear LVGL's pressed/click/gesture bookkeeping and
+                        // quarantine this input device while the interactive
+                        // view is rebuilt. This prevents any trailing sample
+                        // or synthesized click from the wake contact from
+                        // targeting a newly created control.
+                        lv_indev_wait_release(indev);
+                        lv_indev_reset(indev, nullptr);
+                        lv_indev_enable(indev, false);
+                        g_wake_touch_indev = indev;
+                    }
+                    g_wake_restore_at_us.store(released_at +
+                                               kWakeReleaseGuardUs);
+                    g_wake_input_enable_at_us.store(
+                        released_at + kWakeInputQuarantineUs);
+                    g_idle_pressed_at_us = 0;
+                    g_idle_open_emitted = false;
+                    g_idle_woke_from_off = false;
+                    g_idle_touch_active.store(false);
+                    ESP_LOGI(kTag,
+                             "WAKE_TOUCH_RELEASED restore_guard_ms=%lld "
+                             "input_quarantine_ms=%lld",
+                             static_cast<long long>(
+                                 kWakeReleaseGuardUs / 1000),
+                             static_cast<long long>(
+                                 kWakeInputQuarantineUs / 1000));
+                }
+                lv_event_stop_bubbling(event);
+                lv_event_stop_processing(event);
+                return;
+            }
+            if (g_wake_restore_at_us.load() != 0) {
+                lv_event_stop_bubbling(event);
+                lv_event_stop_processing(event);
+                return;
+            }
+            if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
+                       !g_idle_woke_from_off &&
                        g_idle_pressed_at_us != 0 &&
                        esp_timer_get_time() - g_idle_pressed_at_us >=
                            kIdleOpenHoldUs) {
@@ -1639,6 +1731,8 @@ void CreateIdle(lv_obj_t *screen)
                 }
                 g_idle_pressed_at_us = 0;
                 g_idle_open_emitted = false;
+                g_idle_woke_from_off = false;
+                g_idle_touch_active.store(false);
             }
         },
         LV_EVENT_ALL, nullptr);
@@ -2060,6 +2154,13 @@ void ApplyPending(std::size_t index)
 
 void HandleAction(const UiAction &action)
 {
+    ESP_LOGI(kTag,
+             "UI_ACTION type=%u screen=%u zone=%u value=%ld scope=%u",
+             static_cast<unsigned>(action.type),
+             static_cast<unsigned>(action.screen),
+             static_cast<unsigned>(action.zone_id),
+             static_cast<long>(action.value),
+             static_cast<unsigned>(action.reset_scope));
     g_last_interaction_us.store(esp_timer_get_time());
     switch (action.type) {
         case UiActionType::kNavigate:
@@ -2097,9 +2198,11 @@ void HandleAction(const UiAction &action)
             break;
         case UiActionType::kOpenZone: {
             const std::size_t index = ZoneIndex(action.zone_id);
-            if (index < g_model.zone_count) {
+            if (index < g_model.zone_count && WakePanelHardware()) {
                 g_model.selected_zone = index;
                 g_model.screen = UiScreen::kZoneDetail;
+                g_model.display_dimmed = false;
+                g_model.display_off = false;
             }
             break;
         }
@@ -2317,11 +2420,10 @@ void HandleAction(const UiAction &action)
             if (user_display != nullptr) user_display->Set_Backlight(10);
             break;
         case UiActionType::kWakeDisplay:
-            g_model.screen = g_model.screen_before_idle;
-            g_model.display_dimmed = false;
-            g_model.display_off = false;
-            if (user_display != nullptr) {
-                user_display->Set_Backlight(g_active_brightness);
+            if (WakePanelHardware()) {
+                g_model.screen = g_model.screen_before_idle;
+                g_model.display_dimmed = false;
+                g_model.display_off = false;
             }
             break;
         case UiActionType::kConfirmScopedReset:
@@ -3005,6 +3107,38 @@ void ControllerTask(void *)
         while (g_actions.Pop(&action) == UiActionStatus::kOk) {
             HandleAction(action);
         }
+        int64_t wake_restore_at = g_wake_restore_at_us.load();
+        const int64_t wake_now = esp_timer_get_time();
+        if (wake_restore_at != 0 && wake_now >= wake_restore_at &&
+            g_wake_restore_at_us.compare_exchange_strong(wake_restore_at, 0)) {
+            // An Off-originating contact only powers the panel. Keep the idle
+            // view in place so waking cannot look like navigation or execute
+            // the pre-idle screen transition. A second, separate tap on the
+            // awake idle view queues kWakeDisplay and restores the prior view.
+            g_model.display_off = false;
+            g_model.display_dimmed = true;
+            g_model.screen = UiScreen::kIdle;
+            g_last_interaction_us.store(wake_now);
+            ESP_LOGI(kTag,
+                     "WAKE_TOUCH_CONSUMED panel_only=1 second_tap_required=1");
+        }
+        int64_t input_enable_at = g_wake_input_enable_at_us.load();
+        if (input_enable_at != 0 && wake_now >= input_enable_at &&
+            g_wake_input_enable_at_us.compare_exchange_strong(
+                input_enable_at, 0)) {
+            if (Lvgl_lock(pdMS_TO_TICKS(100)) == ESP_OK) {
+                if (g_wake_touch_indev != nullptr) {
+                    lv_indev_reset(g_wake_touch_indev, nullptr);
+                    lv_indev_enable(g_wake_touch_indev, true);
+                    g_wake_touch_indev = nullptr;
+                }
+                Lvgl_unlock();
+                ESP_LOGI(kTag, "WAKE_INPUT_READY new_contact_required=1");
+            } else {
+                g_wake_input_enable_at_us.store(
+                    esp_timer_get_time() + kControllerPeriodMs * 1000LL);
+            }
+        }
         for (std::size_t index = 0; index < g_pending.size(); ++index) {
             ApplyPending(index);
         }
@@ -3018,12 +3152,45 @@ void ControllerTask(void *)
                 g_discovery.pass = 2;
             }
         }
+        const int64_t idle_us = now - g_last_interaction_us.load();
+        const DisplayPowerState requested_power =
+            ui_core::DisplayPowerStateForIdle(idle_us);
         if (!g_model.display_dimmed &&
-            now - g_last_interaction_us.load() >= kIdleTimeoutUs) {
+            requested_power != DisplayPowerState::kActive) {
             g_model.screen_before_idle = g_model.screen;
             g_model.screen = UiScreen::kIdle;
             g_model.display_dimmed = true;
             if (user_display != nullptr) user_display->Set_Backlight(10);
+            ESP_LOGI(kTag, "DISPLAY_DIM idle_ms=%lld",
+                     static_cast<long long>(idle_us / 1000));
+        }
+        if (g_model.display_dimmed && !g_model.display_off &&
+            requested_power == DisplayPowerState::kOff &&
+            now >= g_next_panel_off_attempt_us) {
+            std::lock_guard<std::mutex> lock(g_panel_power_mutex);
+            const int64_t command_now = esp_timer_get_time();
+            const int64_t command_idle_us =
+                command_now - g_last_interaction_us.load();
+            if (!g_idle_touch_active.load() &&
+                ui_core::DisplayPowerStateForIdle(command_idle_us) ==
+                    DisplayPowerState::kOff) {
+                const esp_err_t result =
+                    user_display == nullptr
+                        ? ESP_OK
+                        : user_display->SetDisplayEnabled(false);
+                if (result == ESP_OK) {
+                    g_model.display_off = true;
+                    g_panel_off.store(true);
+                    ESP_LOGI(kTag,
+                             "DISPLAY_OFF idle_ms=%lld touch_irq_active=1",
+                             static_cast<long long>(command_idle_us / 1000));
+                } else {
+                    g_next_panel_off_attempt_us =
+                        command_now + 5LL * 1000 * 1000;
+                    ESP_LOGE(kTag, "DISPLAY_OFF_FAILED: %s",
+                             esp_err_to_name(result));
+                }
+            }
         }
         RefreshModel();
         if (Lvgl_lock(pdMS_TO_TICKS(100)) == ESP_OK) {
@@ -3052,6 +3219,12 @@ esp_err_t ProductionUi_Init(const char *)
     ClearWidgetReferences();
     g_active_view = ActiveView::kNone;
     g_last_interaction_us.store(esp_timer_get_time());
+    g_panel_off.store(false);
+    g_idle_touch_active.store(false);
+    g_wake_restore_at_us.store(0);
+    g_wake_input_enable_at_us.store(0);
+    g_wake_touch_indev = nullptr;
+    g_next_panel_off_attempt_us = 0;
     if (user_display != nullptr) {
         g_active_brightness = user_display->Get_Brightness();
     }

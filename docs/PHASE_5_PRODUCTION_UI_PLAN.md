@@ -201,8 +201,11 @@ in [the Phase 5 validation record](PHASE_5_VALIDATION.md). Active mode enters a
 and returns to the previous screen; a deliberate 0.6-second hold opens the
 favorite zone. Glance content shifts by ±2 pixels each minute. Brightness,
 wallpaper state, favorite-zone selection, and a glance preview use typed
-actions. Panel Off is not shipped because CST92xx wake has not been proven;
-Dim is the accepted safety fallback from section 2.
+actions. The second idle threshold now sends the AMOLED Display Off command at
+60 seconds while leaving the CST9217 interrupt path powered. A touch from Off
+turns the panel on and is always consumed; unlike Dim, holding that wake touch
+cannot open a zone. Shipping remains gated on the target test in the Phase 5
+validation record; Dim remains the fallback if that test fails.
 
 ### 5G — review and closeout
 

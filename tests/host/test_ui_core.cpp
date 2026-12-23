@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "ui_core/ui_action_queue.h"
+#include "ui_core/display_idle.h"
 #include "ui_core/ui_model.h"
 #include "ui_core/setup_flow.h"
 
@@ -251,6 +252,19 @@ void VerifyChangeMasks()
     assert((changes & kUiChangeZones) != 0);
 }
 
+void VerifyDisplayIdlePowerStates()
+{
+    assert(DisplayPowerStateForIdle(-1) == DisplayPowerState::kActive);
+    assert(DisplayPowerStateForIdle(kDisplayDimAfterUs - 1) ==
+           DisplayPowerState::kActive);
+    assert(DisplayPowerStateForIdle(kDisplayDimAfterUs) ==
+           DisplayPowerState::kDim);
+    assert(DisplayPowerStateForIdle(kDisplayOffAfterUs - 1) ==
+           DisplayPowerState::kDim);
+    assert(DisplayPowerStateForIdle(kDisplayOffAfterUs) ==
+           DisplayPowerState::kOff);
+}
+
 void VerifyRestartSafeSetupFlow()
 {
     SetupProgress matter = NewSetupProgress(UiProfile::kZigbeeMatter);
@@ -294,6 +308,7 @@ int main()
     VerifyTypedQueue();
     VerifyActionValidation();
     VerifyChangeMasks();
+    VerifyDisplayIdlePowerStates();
     VerifyRestartSafeSetupFlow();
     std::puts("ui_core tests passed");
     return 0;

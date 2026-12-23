@@ -30,6 +30,7 @@ public:
     ~DisplayPort();
 
     void DisplayPort_TouchInit(void);
+    esp_err_t SetDisplayEnabled(bool enabled);
     void Set_Backlight(uint8_t brightness);
     void Set_Rotate(uint8_t Rotate);
 
