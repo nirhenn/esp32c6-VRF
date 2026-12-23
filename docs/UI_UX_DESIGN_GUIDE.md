@@ -414,6 +414,13 @@ all on the panel:
    not stored.
 4. Fetch the account's devices; select and name zones.
 
+Every Electra screen has a working *Back* or *Cancel*. SMS resend is guarded
+for 60 seconds. Device selection shows the bounded account inventory and
+rejects a seventh selected A/C. The connected screen provides Refresh and a
+three-second *Reset account* action. Reset removes only the Electra IMEI,
+token, device bindings and runtime session; it retains Wi-Fi, Zigbee,
+Matter/HomeKit and display settings.
+
 An expired token stops automatic retries and asks the user for a new SMS code.
 Cloud loss shows last values as Stale, never as fresh. *Electra account reset*
 clears only the Electra binding.
@@ -548,7 +555,7 @@ guide govern implementation with these explicit adaptations.
 
 | # | Topic | Earlier specification | Wireframe proposal | Phase 5 decision |
 | --- | --- | --- | --- | --- |
-| 1 | Zone limit | 8 enabled zones (DDD §6, ZoneRegistry; Electra plan §6 also says 8) | 10 zones, 3 dashboard pages | Keep 8; adapt the cards to two pages and remove 9/10 examples |
+| 1 | Zone limit | Earlier drafts allowed 8 enabled zones | 10 zones, 3 dashboard pages | Superseded: keep a six-zone maximum on two dashboard pages and reject a seventh |
 | 2 | Display Off | Default dims and never turns fully off (§8) | Active → Dim at 30 s → Off at 1 min, user-adjustable | Accept, conditional on CST92xx hardware wake validation; Dim is the safe fallback |
 | 3 | Wake destination | Not specified | Last screen if Off under 5 min, else Home | Accept; always consume the first touch |
 | 4 | Setup entry | Hidden 2 s press on the status area | Visible Setup button labelled *Hold 2 s* | Accept the visible control |

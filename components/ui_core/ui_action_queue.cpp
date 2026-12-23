@@ -46,6 +46,15 @@ bool IsKnownActionType(UiActionType type)
         case UiActionType::kCancelControllerScan:
         case UiActionType::kBeginManualControllerEntry:
         case UiActionType::kConfirmController:
+        case UiActionType::kElectraRequestOtp:
+        case UiActionType::kElectraSubmitOtp:
+        case UiActionType::kElectraResendOtp:
+        case UiActionType::kElectraCancel:
+        case UiActionType::kElectraExit:
+        case UiActionType::kElectraToggleDevice:
+        case UiActionType::kElectraCommitDevices:
+        case UiActionType::kElectraRefreshDevices:
+        case UiActionType::kElectraResetAccount:
         case UiActionType::kBeginZigbeePairing:
         case UiActionType::kBeginEcosystemPairing:
         case UiActionType::kAdjustBrightness:
@@ -92,6 +101,8 @@ bool IsValidAction(const UiAction &action)
         case UiActionType::kSetWifiEnabled:
             return action.value == 0 || action.value == 1;
         case UiActionType::kSelectWifiNetwork:
+            return action.value >= 0 && action.value < 20;
+        case UiActionType::kElectraToggleDevice:
             return action.value >= 0 && action.value < 20;
         case UiActionType::kSetMode:
             return zone_core::IsValidHvacMode(

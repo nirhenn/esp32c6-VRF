@@ -18,6 +18,21 @@ config APP_PROFILE_ZIGBEE_PROBE
 
 endchoice
 
+choice APP_HVAC_BACKEND
+    prompt "HVAC backend"
+    default APP_HVAC_BACKEND_CCM15
+    help
+        Select exactly one HVAC transport for this firmware image. CCM-15 and
+        Electra Smart Cloud are intentionally build-time exclusive.
+
+config APP_HVAC_BACKEND_CCM15
+    bool "Local CCM-15"
+
+config APP_HVAC_BACKEND_ELECTRA_CLOUD
+    bool "Electra Smart cloud"
+
+endchoice
+
 config APP_ZIGBEE_PROBE_STEERING_RETRY_SECONDS
     int "Zigbee steering retry interval (seconds)"
     range 5 300
@@ -45,6 +60,44 @@ config APP_TELEMETRY_INTERVAL_SECONDS
     int "Runtime telemetry interval (seconds)"
     range 5 3600
     default 30
+
+config APP_ELECTRA_E2E_TEST
+    bool "Development-only one-shot Electra UI end-to-end test"
+    depends on APP_HVAC_BACKEND_ELECTRA_CLOUD && !APP_RELEASE_BUILD
+    depends on NVS_ENCRYPTION && NVS_SEC_KEY_PROTECT_USING_HMAC
+    default n
+    help
+        Inject a bounded fan/setpoint command matrix through the production UI
+        action queue for one selected Electra zone. The matrix restores each
+        field, stops on the first non-confirmed result, and sends one final
+        Power Off only when the unit began running. The persisted run ID keeps
+        the test from replaying after reboot or image rollback.
+
+config APP_ELECTRA_E2E_RUN_ID
+    int "Electra end-to-end test run ID"
+    depends on APP_ELECTRA_E2E_TEST
+    range 1 2147483647
+    default 1
+    help
+        Increment deliberately to arm exactly one additional hardware run.
+
+config APP_ELECTRA_E2E_TARGET_NAME
+    string "Exact selected Electra zone name to test"
+    depends on APP_ELECTRA_E2E_TEST
+    default ""
+    help
+        Must exactly match one selected Electra A/C. Keep the local value only
+        in ignored sdkconfig; device names and identifiers are never logged.
+
+config APP_ELECTRA_BENCHMARK_SAMPLE_COUNT
+    int "Electra benchmark command count"
+    depends on APP_ELECTRA_E2E_TEST
+    range 30 32
+    default 30
+    help
+        The final acceptance run requires at least 30 consecutive confirmed
+        commands. Odd values are rounded down so both fields return to their
+        original values.
 
 menu "Wi-Fi configuration"
 

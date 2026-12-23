@@ -35,9 +35,10 @@ the deferred items are not represented as passing Phase 5 evidence.
 
 The open deltas in section 14 of the proposed guide are resolved for Phase 5:
 
-1. The guide and wireframes are implemented with **eight enabled zones** and 64
-   discoverable slots. The 10-zone examples are adapted to two four-card pages;
-   the DDD, endpoint plan, and persisted product limit do not change.
+1. The guide and wireframes use **six enabled zones** and 64 discoverable slots.
+   Six zones occupy two pages of the existing four-card layout. Earlier
+   eight-zone Phase 5 evidence is historical; Phase 6 migrates the persisted
+   product ceiling and rejects a seventh selection.
 2. Adopt Active → Dim at 30 seconds → Off at 60 seconds, with user-adjustable
    timing. Off ships only if target-hardware testing proves that CST92xx remains
    powered and reliably wakes the panel; otherwise the reviewed safety fallback
@@ -87,7 +88,7 @@ path performs no dynamic allocation.
 
 ### 3.3 Fixed bounds
 
-- 64 discoverable zones and eight enabled zones;
+- 64 discoverable zones and six enabled zones;
 - four dashboard cards per page and two pages maximum;
 - eight CCM candidates and bounded Wi-Fi results matching their existing
   subsystem limits;
@@ -106,7 +107,7 @@ Implement `ui_core`, host tests, action validation, bounded queue behavior,
 zone presentation derivation, page bounds, pending/confirmed distinction, and
 field-level model change masks.
 
-Gate: host tests cover 0, 1, 4, 6, and 8 enabled zones; reject a ninth; preserve
+Gate: host tests cover 0, 1, 4, and 6 enabled zones; reject a seventh; preserve
 zone identity; distinguish waiting, confirmed, sending, timeout, stale,
 offline, and missing; prove queue ordering/capacity and sanitizer cleanliness.
 
@@ -146,20 +147,21 @@ Phase 5 hardware matrix and is not claimed by this software gate.
 
 Present the Phase 4 explicit discovery contract: saved endpoint first, bounded
 read-only scan only after user action, cancel/manual entry, candidate
-confirmation, two-pass inventory, names/rooms, missing zones, and up to eight
+confirmation, two-pass inventory, names/rooms, missing zones, and up to six
 enabled selections. Never expose authenticated URLs or raw protocol records.
 
-Gate: 0/1/6/8/9/64-unit simulations, malformed responses, cancellation,
-controller change, missing/return, and ninth-zone rejection have deterministic
+Gate: 0/1/6/8/9/64-unit discovery simulations, malformed responses, cancellation,
+controller change, missing/return, and seventh-zone rejection have deterministic
 screens and safe next actions.
 
 Implementation status (2026-12-07): complete for the simulator-backed product
 flow. The retained HVAC screen requires an explicit user scan, presents both
 bounded inventory passes, permits cancellation and manual-candidate selection,
 requires controller confirmation, reports detected/online/enabled/missing
-counts, and states the eight-zone limit. The Phase 4 host matrix remains the
-authoritative evidence for 0/1/6/8/9/64 inventories, malformed input,
-missing/return behavior, stable identity, and ninth-zone rejection. A physical
+counts, and states the six-zone limit. The Phase 4 host matrix remains the
+authoritative evidence for 0/1/6/8/9/64 discovery inventories and malformed
+input. Its eight/ninth enabled-zone behavior is historical and must be replaced
+by six/seventh capacity tests before Phase 6 closes. A physical
 CCM endpoint is deliberately not claimed by this phase.
 
 ### 5E — pairing, diagnostics, and scoped recovery
@@ -199,8 +201,11 @@ in [the Phase 5 validation record](PHASE_5_VALIDATION.md). Active mode enters a
 and returns to the previous screen; a deliberate 0.6-second hold opens the
 favorite zone. Glance content shifts by ±2 pixels each minute. Brightness,
 wallpaper state, favorite-zone selection, and a glance preview use typed
-actions. Panel Off is not shipped because CST92xx wake has not been proven;
-Dim is the accepted safety fallback from section 2.
+actions. The second idle threshold now sends the AMOLED Display Off command at
+60 seconds while leaving the CST9217 interrupt path powered. A touch from Off
+turns the panel on and is always consumed; unlike Dim, holding that wake touch
+cannot open a zone. Shipping remains gated on the target test in the Phase 5
+validation record; Dim remains the fallback if that test fails.
 
 ### 5G — review and closeout
 

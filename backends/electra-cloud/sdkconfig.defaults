@@ -1,0 +1,5 @@
+CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD=y
+# Initial LVGL construction and the bounded Electra account snapshot share the
+# ESP-IDF main task during boot.  The 3584-byte default is insufficient even
+# after the six-zone bridge snapshot is moved to static storage.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

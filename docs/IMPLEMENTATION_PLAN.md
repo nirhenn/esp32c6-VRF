@@ -95,7 +95,9 @@ single-engineer approval exception.
 3. Prove whether six standard thermostat endpoints appear independently.
 4. Audit the custom Tuya product's hardware/authorization path, gateway
    conversion editor, and panel support without releasing the product.
-5. Prove the minimal custom-DP path before expanding to the full 60-DP model.
+5. Prove the minimal custom-DP path before expanding to the then-current
+   60-DP portal export. This is historical Phase 2 evidence; the approved
+   release contract is now six zones and 46 active DPs.
 6. Build isolated HAP and Matter bridge probes with simulated six-zone state.
 7. Validate native Matter directly with iPhone plus Apple Home hub. Keep native
    HAP as an optional follow-up.
@@ -215,7 +217,9 @@ passing host, repository, profile-composition, sanitizer, all-profile build,
 code/security review, CI, and the repository owner's documented single-engineer
 approval exception. Issues `#8`–`#12` are closed.
 
-1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones.
+1. Implement `ZoneRegistry` for 64 discovered and eight enabled zones. This is
+   historical Phase 3 evidence; the approved six-zone product decision is a
+   Phase 6 migration that reduces the enabled capacity and rejects a seventh.
 2. Persist stable `ZoneId`, names, rooms, capabilities, controller binding,
    and protocol endpoint/accessory assignments in encrypted NVS.
 3. Implement immutable snapshots, freshness rules, requested-command state,
@@ -271,10 +275,11 @@ Status: **closeout approved with overall-QA deferrals** on
 Design inputs are the authoritative [UI/UX design](UI_UX_DESIGN.md) and the
 accepted [UI/UX implementation guide](UI_UX_DESIGN_GUIDE.md), including its
 versioned wireframes and LVGL mapping. The resolved Phase 5 adaptations in
-section 14 preserve the DDD's eight-zone product limit.
+section 14 are superseded where they refer to an eight-zone product limit. The
+authoritative limit is now six; the Phase 5 two-page layout remains unchanged.
 
 1. Implement the profile-aware onboarding flows and Setup Hub.
-2. Implement controller discovery, zone review, names, rooms, eight-zone
+2. Implement controller discovery, zone review, names, rooms, six-zone
    selection, missing-unit handling, and endpoint-change consequences.
 3. Implement paged 2×2 dashboard, zone controls, pending/confirmed/stale/offline
    states, pairing screens, diagnostics, and AMOLED glance mode.
@@ -292,15 +297,36 @@ items remain open requirements and are not claimed as tested.
 
 ## Phase 6 — Zigbee and native ecosystem integration
 
-1. Route Zigbee endpoints 10–17 to stable zones and report confirmed state.
-2. In `zigbee-matter`, expose a Matter aggregator and stable bridged thermostat
+Detailed execution contract:
+[Phase 6 ecosystem/backend integration plan](PHASE_6_ECOSYSTEM_BACKEND_INTEGRATION_PLAN.md).
+
+Status: **in progress** — umbrella issue `#32`, with focused issues `#33`–`#36`.
+
+1. Migrate the implementation ceiling from eight enabled zones to six, reject
+   a seventh atomically, and retain 64-slot discovery plus the existing
+   historical 8/9/64 parser stress fixtures.
+2. Route Zigbee endpoints 10–15 to stable zones and report confirmed state.
+3. In `zigbee-matter`, expose a Matter aggregator and stable bridged thermostat
    endpoints after commissioning and BLE memory release.
-3. In `zigbee-hap`, expose one stable bridged HAP accessory per zone after Wi-Fi
+4. In `zigbee-hap`, expose one stable bridged HAP accessory per zone after Wi-Fi
    and zone configuration.
-4. Implement independent reset scopes and prohibit cross-profile OTA.
+5. Implement independent reset scopes and prohibit cross-profile OTA.
+6. Validate CCM-backed integration against the deterministic Phase 4 emulator
+   while physical CCM hardware is unavailable. No emulator result may be
+   represented as live ELVCCI-015 interoperability.
+7. Build the optional `electra-cloud` backend against the production Electra
+   Smart service, but initiate authentication only during an explicit,
+   attended manual test. The target account is expected to discover three AC
+   units; phone number, OTP, token, SID, and unsanitized responses remain local
+   and must never enter source control, CI, or ordinary logs.
 
 Gate: six zones remain independently controllable through the selected native
-ecosystem and Zemismart while local UI and confirmed CCM state converge.
+ecosystem and Zemismart while local UI and confirmed backend state converge.
+The CCM build passes the full deterministic-emulator suite without being
+misrepresented as physical CCM validation. After a deliberate attended login,
+the Electra build discovers the expected three production-account AC units and
+proves stable, non-crossing identity and read-only status without exposing
+credentials or private payloads. Physical CCM interoperability remains Phase 7.
 
 ## Phase 7 — live CCM validation
 
@@ -319,7 +345,7 @@ local/remote control without wrong-zone commands or optimistic reporting.
    rollback, and version-policy cases.
 2. Run parser fuzzing, malformed-input, credential-redaction, dependency, and
    protocol reset tests.
-3. Run a 72-hour eight-zone mixed-load soak with radio and network fault
+3. Run a 72-hour six-zone mixed-load soak with radio and network fault
    injection while monitoring heap, stack, watchdog, and task progress.
 4. Complete field commissioning, recovery, compatibility, and diagnostics docs.
 5. Keep Secure Boot/full flash encryption deferred until the production key and

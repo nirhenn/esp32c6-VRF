@@ -9,11 +9,15 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+#include <mutex>
+
 namespace {
 
 constexpr char kTag[] = "telemetry";
 constexpr uint32_t kTaskStackBytes = 4096;
 SystemTelemetryCallback g_callback = nullptr;
+std::mutex g_snapshot_mutex;
+SystemTelemetrySnapshot g_latest_snapshot{};
 
 SystemTelemetrySnapshot Capture(bool watchdog_healthy)
 {
@@ -61,6 +65,10 @@ void TelemetryTask(void *argument)
 #endif
         if (seconds_until_report == 0) {
             const SystemTelemetrySnapshot snapshot = Capture(watchdog_healthy);
+            {
+                std::lock_guard<std::mutex> lock(g_snapshot_mutex);
+                g_latest_snapshot = snapshot;
+            }
             ESP_LOGI(kTag,
                      "uptime=%lus heap_free=%u heap_min=%u largest=%u "
                      "stack_hwm=%lu watchdog=%s reset_reason=%d",
@@ -91,4 +99,10 @@ void SystemTelemetry_Start(SystemTelemetryCallback callback)
     if (created != pdPASS) {
         ESP_LOGE(kTag, "Could not create telemetry task");
     }
+}
+
+SystemTelemetrySnapshot SystemTelemetry_GetLatest()
+{
+    std::lock_guard<std::mutex> lock(g_snapshot_mutex);
+    return g_latest_snapshot;
 }
