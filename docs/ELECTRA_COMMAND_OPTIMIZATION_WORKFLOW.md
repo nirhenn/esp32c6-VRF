@@ -1,7 +1,7 @@
 # Electra command optimization workflow
 
-Status: **persistent HTTPS software lifecycle implemented; hardware acceptance
-for issue #38 remains open**
+Status: **persistent HTTPS and the bounded benchmark runner are implemented;
+the final 30-command and recovery evidence remains open**
 
 Tracking: parent `#35`; persistent HTTPS session `#38`; latency benchmark
 `#39`; adaptive confirmation polling `#40`; per-zone pending UI `#41`.
@@ -59,6 +59,44 @@ Gate: the same test produces a secret-free summary, cannot replay after reset,
 and distinguishes local, TLS/network, cloud-acceptance, and telemetry-settle
 time.
 
+#### Frozen Stage A measurement contract
+
+The development image reports the fixed strategy label
+`production_persistent_https_fixed_5s_readback`. It measures the production
+policy compiled into the image and does not expose a user-selectable transport
+or polling strategy. D2 deliberately retains the existing single readback five
+seconds after cloud acknowledgement.
+
+Each command sample contains monotonic action-enqueue, worker-dequeue,
+command-start, cloud-acknowledgement, and completion timestamps. It also
+contains wall-clock validation duration; HTTPS clock-check, client-init,
+open/DNS/TCP/TLS, write, response-header, body-read, and total durations for
+the command and readback; exact request, connection, reuse, reconnect,
+local/precondition-failure, transport-failure, and HTTP-response-rejection
+counters; result classification; heap/stack minima; reset reason; and watchdog
+state. Reconnect remains recovery behavior, never an automatic write replay.
+
+The default attended run contains 30 alternating fan and setpoint writes. Each
+field is returned to its original value by the next command. The matrix never
+turns a unit on, stops immediately after an error or indeterminate outcome, and
+does not send an inverse field command after that stop. If the unit was already
+running when the test began, the runner sends exactly one final Power Off
+request; if it began off, it sends no redundant power write. The persisted run
+ID is claimed before any HVAC write, and an equal or newer stored ID consumes
+an older image's configured run.
+
+Before claiming that run ID, the runner requires one unique exact-name target
+whose per-device telemetry is selected, online, not updating, and no older than
+75 seconds. It revalidates the stable cloud identity immediately before the
+claim. Queued commands carry that identity instead of trusting a mutable array
+index, and each result must match the exact injected action timestamp. The
+one-shot guard is available only with encrypted, HMAC-protected NVS.
+
+Local arming values (`APP_RELEASE_BUILD=n`, `APP_ELECTRA_E2E_TEST=y`, a new
+`APP_ELECTRA_E2E_RUN_ID`, and the unique target name) belong only in ignored
+local `sdkconfig`. Raw logs remain local. Repository evidence contains only
+sanitized timings, counters, outcomes, and resource values.
+
 ### Stage B — reuse the worker-owned HTTPS session (`#38`)
 
 Implementation status: the serialized Electra worker owns one persistent HTTPS
@@ -95,6 +133,45 @@ latency/resource results justify it. A neutral latency result can still pass if
 measured CPU/network/resource behavior improves without added complexity or
 risk; otherwise revert it.
 
+#### Historical Stage C evidence — 2026-12-20 to 2026-12-21
+
+The connected-board baseline run exposed and fixed a development-runner stack
+failure before any HVAC write or run claim. The bounded `CommandTiming` sample
+buffer now lives on the heap. The disposable runner uses a 16 KiB stack; the
+completed baseline measured a 552-byte high-water margin, so this must not be
+reduced without a new hardware measurement.
+
+Restoring an older baseline image also exposed a one-shot rollback edge case:
+the guard originally skipped only an equal run ID. Run IDs are now monotonic
+safety epochs, so an image skips when the persisted ID is equal to or newer
+than its configured ID. A connected-board rollback check confirmed that the
+restored run reports `already consumed` and performs no HVAC write.
+
+The valid ten-command fresh-connection baseline began with the unit Off and
+completed 10/10 confirmed commands with zero indeterminate outcomes or errors:
+32 requests, 32 new connections, zero reuses or reconnects, 64 ms median queue
+time, 1,653 ms median cloud acknowledgement, 8,364 ms median total, 12,556 ms
+p90 total, and 12,872 ms maximum total. Initial/final free heap was
+77,876/75,592 bytes; minimum free heap was 34,260 bytes, minimum largest block
+was 25,600 bytes, minimum stack margin was 552 bytes, and the watchdog remained
+healthy.
+
+After correcting a local Wi-Fi configuration mismatch, the persistent-session
+candidate reached Ready and confirmed five commands before command six became
+telemetry-indeterminate after the bounded readbacks, stopping safely. The
+sanitized partial result was five confirmed and one indeterminate, zero errors,
+21 requests, 21 reuses, zero reconnects or transport failures, 63 ms median
+queue time, 383 ms median acknowledgement, 4,194 ms median total, and 7,760 ms
+p90/maximum total. Minimum heap was 40,660 bytes, minimum largest block was
+28,160 bytes, minimum stack margin was 588 bytes, heap loss was 16 bytes, and
+the watchdog remained healthy. The unit began and remained Off.
+
+Those partial latency results do not satisfy the final reliability gate. The
+production architecture decision nevertheless makes persistent HTTPS the only
+production transport; fresh connections are retained as historical evidence,
+not an alternate promotion candidate. Issue `#39` remains open until the final
+30-command same-strategy reliability/resource evidence is recorded.
+
 ### Stage D — adaptive telemetry readback (`#40`)
 
 Open implementation only after Stage C evidence is accepted. Derive bounded
@@ -105,7 +182,7 @@ account budget, and backoff on service/transport failure.
 Gate: fixture/fault evidence and attended hardware evidence show a material
 median or p90 improvement without more failures, indeterminate outcomes,
 service load, or unsafe device behavior. Otherwise retain the existing
-`1 s / 2 s / 3 s` schedule.
+single readback five seconds after acknowledgement.
 
 ### Stage E — responsive per-zone UI (`#41`)
 

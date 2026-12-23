@@ -11,6 +11,7 @@
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
@@ -56,8 +57,9 @@ struct Command {
     CommandType type = CommandType::kResume;
     std::array<char, kPhoneCapacity> phone{};
     std::array<char, kOtpCapacity> otp{};
-    uint8_t device_index = 0;
+    std::array<char, 40> device_id{};
     int16_t value = 0;
+    int64_t action_enqueued_us = 0;
 };
 
 struct Session {
@@ -72,6 +74,23 @@ struct Session {
     NetworkLossSignal *network_loss = nullptr;
     TransportCounters transport{};
 };
+
+TransportCounters Difference(const TransportCounters &after,
+                             const TransportCounters &before)
+{
+    return {
+        .request_count = after.request_count - before.request_count,
+        .connection_count = after.connection_count - before.connection_count,
+        .reuse_count = after.reuse_count - before.reuse_count,
+        .reconnect_count = after.reconnect_count - before.reconnect_count,
+        .transport_failure_count =
+            after.transport_failure_count - before.transport_failure_count,
+        .local_failure_count =
+            after.local_failure_count - before.local_failure_count,
+        .response_rejection_count =
+            after.response_rejection_count - before.response_rejection_count,
+    };
+}
 
 void SecureClear(void *data, std::size_t size)
 {
@@ -468,7 +487,8 @@ esp_err_t CheckOtp(Session *session, const char *otp)
     return accepted ? ESP_OK : (result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result);
 }
 
-esp_err_t ValidateToken(Session *session, bool force)
+esp_err_t ValidateToken(Session *session, bool force,
+                        HttpRequestTiming *timing = nullptr)
 {
     const int64_t now = esp_timer_get_time();
     if (session->sid[0] != '\0' && now < session->sid_expires_us) return ESP_OK;
@@ -482,7 +502,7 @@ esp_err_t ValidateToken(Session *session, bool force)
     cJSON_AddStringToObject(data, "os", "android");
     cJSON_AddStringToObject(data, "osver", "M4B30Z");
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(session, request, &response);
+    const esp_err_t result = SendJson(session, request, &response, timing);
     cJSON *response_data = result == ESP_OK ? ResponseData(response) : nullptr;
     const cJSON *sid = response_data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(response_data, "sid");
     const cJSON *description = response_data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(response_data, "res_desc");
@@ -595,7 +615,9 @@ const char *FanValue(uint8_t fan)
     }
 }
 
-esp_err_t FetchTelemetry(Session *session, Device *device, std::string *operation)
+esp_err_t FetchTelemetry(Session *session, Device *device,
+                         std::string *operation,
+                         HttpRequestTiming *timing = nullptr)
 {
     cJSON *request = BaseRequest("GET_LAST_TELEMETRY");
     cJSON_AddStringToObject(request, "sid", session->sid.data());
@@ -603,7 +625,7 @@ esp_err_t FetchTelemetry(Session *session, Device *device, std::string *operatio
     cJSON_AddStringToObject(request_data, "id", device->id.data());
     cJSON_AddStringToObject(request_data, "commandName", "OPER,DIAG_L2");
     cJSON *response = nullptr;
-    esp_err_t result = SendJson(session, request, &response);
+    esp_err_t result = SendJson(session, request, &response, timing);
     cJSON *data = result == ESP_OK ? ResponseData(response) : nullptr;
     cJSON *command_json = data == nullptr ? nullptr :
         cJSON_GetObjectItemCaseSensitive(data, "commandJson");
@@ -666,6 +688,7 @@ esp_err_t FetchTelemetry(Session *session, Device *device, std::string *operatio
     const int time_delta = data == nullptr ? 61 : JsonInteger(data, "timeDelta", 61);
     device->online = time_delta <= 60;
     device->telemetry_valid = true;
+    device->telemetry_updated_us = static_cast<uint64_t>(esp_timer_get_time());
     device->updating = false;
     cJSON_Delete(oper_root);
     cJSON_Delete(response);
@@ -673,7 +696,8 @@ esp_err_t FetchTelemetry(Session *session, Device *device, std::string *operatio
 }
 
 esp_err_t SendOperation(Session *session, const Device &device,
-                        std::string *operation, CommandType type, int16_t value)
+                        std::string *operation, CommandType type, int16_t value,
+                        HttpRequestTiming *timing = nullptr)
 {
     cJSON *operation_root = cJSON_Parse(operation->c_str());
     cJSON *oper = operation_root == nullptr ? nullptr :
@@ -719,10 +743,28 @@ esp_err_t SendOperation(Session *session, const Device &device,
     SecureClear(serialized, std::strlen(serialized));
     cJSON_free(serialized);
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(session, request, &response);
+    const esp_err_t result = SendJson(session, request, &response, timing);
     const bool accepted = result == ESP_OK && DataSuccess(response);
     cJSON_Delete(response);
     return accepted ? ESP_OK : (result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result);
+}
+
+bool CommandConfirmed(const Device &device, CommandType type, int16_t value)
+{
+    if (!device.telemetry_valid || !device.online) return false;
+    switch (type) {
+        case CommandType::kSetPower:
+            return device.power == (value != 0);
+        case CommandType::kSetMode:
+            return value == 0 ? !device.power
+                              : device.power && device.mode == value;
+        case CommandType::kSetFan:
+            return device.fan == value;
+        case CommandType::kSetSetpoint:
+            return device.setpoint_centi_c == value;
+        default:
+            return false;
+    }
 }
 
 const char *ErrorMessage(esp_err_t error)
@@ -861,40 +903,85 @@ esp_err_t Manager::RefreshDevices()
 }
 
 esp_err_t QueueDeviceCommand(void *queue, CommandType type, std::size_t index,
-                             int16_t value)
+                             const char *device_id, int16_t value,
+                             int64_t action_enqueued_us)
 {
-    if (queue == nullptr || index >= kMaximumDevices) return ESP_ERR_INVALID_ARG;
+    if (queue == nullptr || index >= kMaximumDevices || device_id == nullptr ||
+        device_id[0] == '\0') return ESP_ERR_INVALID_ARG;
     Command command{};
     command.type = type;
-    command.device_index = static_cast<uint8_t>(index);
+    if (!CopyString(command.device_id.data(), command.device_id.size(),
+                    device_id)) return ESP_ERR_INVALID_ARG;
     command.value = value;
+    command.action_enqueued_us = action_enqueued_us != 0
+                                     ? action_enqueued_us
+                                     : esp_timer_get_time();
     return xQueueSend(static_cast<QueueHandle_t>(queue), &command, 0) == pdTRUE
                ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
-esp_err_t Manager::SetPower(std::size_t index, bool power)
+esp_err_t Manager::SetPower(std::size_t index, bool power,
+                            int64_t action_enqueued_us,
+                            const char *expected_device_id)
 {
-    return QueueDeviceCommand(queue_, CommandType::kSetPower, index, power ? 1 : 0);
+    const Snapshot snapshot = GetSnapshot();
+    if (index >= snapshot.device_count ||
+        (expected_device_id != nullptr &&
+         std::strcmp(snapshot.devices[index].id.data(), expected_device_id) != 0)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return QueueDeviceCommand(queue_, CommandType::kSetPower, index,
+                              snapshot.devices[index].id.data(), power ? 1 : 0,
+                              action_enqueued_us);
 }
 
-esp_err_t Manager::SetMode(std::size_t index, uint8_t mode)
+esp_err_t Manager::SetMode(std::size_t index, uint8_t mode,
+                           int64_t action_enqueued_us,
+                           const char *expected_device_id)
 {
     if (mode > 5) return ESP_ERR_INVALID_ARG;
-    return QueueDeviceCommand(queue_, CommandType::kSetMode, index, mode);
+    const Snapshot snapshot = GetSnapshot();
+    if (index >= snapshot.device_count ||
+        (expected_device_id != nullptr &&
+         std::strcmp(snapshot.devices[index].id.data(), expected_device_id) != 0)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return QueueDeviceCommand(queue_, CommandType::kSetMode, index,
+                              snapshot.devices[index].id.data(), mode,
+                              action_enqueued_us);
 }
 
-esp_err_t Manager::SetFan(std::size_t index, uint8_t fan)
+esp_err_t Manager::SetFan(std::size_t index, uint8_t fan,
+                          int64_t action_enqueued_us,
+                          const char *expected_device_id)
 {
     if (fan < 1 || fan > 4) return ESP_ERR_INVALID_ARG;
-    return QueueDeviceCommand(queue_, CommandType::kSetFan, index, fan);
+    const Snapshot snapshot = GetSnapshot();
+    if (index >= snapshot.device_count ||
+        (expected_device_id != nullptr &&
+         std::strcmp(snapshot.devices[index].id.data(), expected_device_id) != 0)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return QueueDeviceCommand(queue_, CommandType::kSetFan, index,
+                              snapshot.devices[index].id.data(), fan,
+                              action_enqueued_us);
 }
 
-esp_err_t Manager::SetSetpoint(std::size_t index, int16_t centi_celsius)
+esp_err_t Manager::SetSetpoint(std::size_t index, int16_t centi_celsius,
+                               int64_t action_enqueued_us,
+                               const char *expected_device_id)
 {
     if (centi_celsius < 1600 || centi_celsius > 3000 ||
         centi_celsius % 100 != 0) return ESP_ERR_INVALID_ARG;
+    const Snapshot snapshot = GetSnapshot();
+    if (index >= snapshot.device_count ||
+        (expected_device_id != nullptr &&
+         std::strcmp(snapshot.devices[index].id.data(), expected_device_id) != 0)) {
+        return ESP_ERR_INVALID_STATE;
+    }
     return QueueDeviceCommand(queue_, CommandType::kSetSetpoint, index,
-                              centi_celsius);
+                              snapshot.devices[index].id.data(), centi_celsius,
+                              action_enqueued_us);
 }
 
 esp_err_t Manager::CancelProvisioning()
@@ -942,6 +1029,7 @@ void Manager::Worker()
     session.network_loss = &network_loss_;
     std::array<std::string, kMaximumDevices> operations{};
     Command command{};
+    uint32_t command_sequence = 0;
     while (true) {
         if (xQueueReceive(static_cast<QueueHandle_t>(queue_), &command,
                           pdMS_TO_TICKS(60000)) != pdTRUE) {
@@ -968,6 +1056,7 @@ void Manager::Worker()
             }
             continue;
         }
+        const int64_t worker_dequeued_us = esp_timer_get_time();
         if (command.type == CommandType::kReset) {
             const esp_err_t result = EraseCredentials();
             http_transport.Reset(true);
@@ -985,40 +1074,121 @@ void Manager::Worker()
             command.type == CommandType::kSetFan ||
             command.type == CommandType::kSetSetpoint) {
             Snapshot updated = GetSnapshot();
-            const std::size_t index = command.device_index;
+            std::size_t index = updated.device_count;
+            for (std::size_t candidate = 0;
+                 candidate < updated.device_count; ++candidate) {
+                if (std::strcmp(updated.devices[candidate].id.data(),
+                                command.device_id.data()) == 0) {
+                    index = candidate;
+                    break;
+                }
+            }
+            CommandTiming timing{};
+            timing.sequence = ++command_sequence;
+            timing.outcome = CommandOutcome::kPending;
+            timing.action_enqueued_us = static_cast<uint64_t>(
+                std::max<int64_t>(command.action_enqueued_us, 0));
+            timing.worker_dequeued_us = static_cast<uint64_t>(
+                worker_dequeued_us);
+            if (command.action_enqueued_us > 0 &&
+                worker_dequeued_us >= command.action_enqueued_us) {
+                timing.queue_ms = static_cast<uint32_t>(
+                    (worker_dequeued_us - command.action_enqueued_us) / 1000);
+            }
             if (index >= updated.device_count || !updated.devices[index].selected ||
                 operations[index].empty()) {
-                SetState(ProvisioningState::kFailed,
-                         "A/C state is not ready; refresh devices and retry");
+                timing.outcome = CommandOutcome::kError;
+                timing.completed_us = static_cast<uint64_t>(
+                    esp_timer_get_time());
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    snapshot_.last_command_timing = timing;
+                    snapshot_.state = ProvisioningState::kFailed;
+                    std::snprintf(snapshot_.message.data(),
+                                  snapshot_.message.size(),
+                                  "A/C state is not ready; refresh devices and retry");
+                    ++snapshot_.generation;
+                }
                 continue;
             }
             updated.devices[index].updating = true;
+            updated.devices[index].command_indeterminate = false;
+            updated.last_command_timing = timing;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 snapshot_ = updated;
                 ++snapshot_.generation;
             }
-            esp_err_t result = ValidateToken(&session, false);
+            const int64_t command_started_us = esp_timer_get_time();
+            timing.command_started_us = static_cast<uint64_t>(
+                command_started_us);
+            const TransportCounters transport_before = session.transport;
+            const int64_t validate_started_us = esp_timer_get_time();
+            esp_err_t result = ValidateToken(&session, false,
+                                             &timing.validation_http);
+            timing.validate_ms = static_cast<uint32_t>(
+                (esp_timer_get_time() - validate_started_us) / 1000);
+            bool cloud_acknowledged = false;
             if (result == ESP_OK) {
+                const int64_t send_started_us = esp_timer_get_time();
                 result = SendOperation(&session, updated.devices[index],
                                        &operations[index], command.type,
-                                       command.value);
+                                       command.value, &timing.command_http);
+                timing.cloud_ack_ms = static_cast<uint32_t>(
+                    (esp_timer_get_time() - send_started_us) / 1000);
+                cloud_acknowledged = result == ESP_OK;
+                if (cloud_acknowledged) {
+                    timing.cloud_acknowledged_us = static_cast<uint64_t>(
+                        esp_timer_get_time());
+                }
             }
-            if (result == ESP_OK) {
+            bool confirmed = false;
+            if (cloud_acknowledged) {
+                // Keep the existing production polling schedule unchanged in
+                // D2: exactly one readback after five seconds.
                 vTaskDelay(pdMS_TO_TICKS(5000));
                 result = FetchTelemetry(&session, &updated.devices[index],
-                                        &operations[index]);
+                                        &operations[index],
+                                        &timing.readback_http[0]);
+                timing.readback_count = 1;
+                timing.readback_elapsed_ms[0] = static_cast<uint32_t>(
+                    (esp_timer_get_time() - command_started_us) / 1000);
+                confirmed = result == ESP_OK && CommandConfirmed(
+                    updated.devices[index], command.type, command.value);
             }
             updated.devices[index].updating = false;
+            updated.devices[index].command_indeterminate =
+                cloud_acknowledged && !confirmed;
+            timing.outcome = confirmed
+                                 ? CommandOutcome::kConfirmed
+                                 : cloud_acknowledged
+                                       ? CommandOutcome::kIndeterminate
+                                       : CommandOutcome::kError;
+            timing.completed_us = static_cast<uint64_t>(esp_timer_get_time());
+            timing.total_ms = static_cast<uint32_t>(
+                (esp_timer_get_time() - command_started_us) / 1000);
+            timing.free_heap = static_cast<uint32_t>(
+                heap_caps_get_free_size(MALLOC_CAP_8BIT));
+            timing.minimum_heap = static_cast<uint32_t>(
+                heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
+            timing.largest_block = static_cast<uint32_t>(
+                heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+            timing.stack_high_water = static_cast<uint32_t>(
+                uxTaskGetStackHighWaterMark(nullptr));
+            timing.transport = Difference(session.transport, transport_before);
+            updated.last_command_timing = timing;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 snapshot_.devices[index] = updated.devices[index];
+                snapshot_.last_command_timing = timing;
                 snapshot_.state = result == ESP_OK ? ProvisioningState::kReady
                                                    : ProvisioningState::kFailed;
                 std::snprintf(snapshot_.message.data(), snapshot_.message.size(),
-                              "%s", result == ESP_OK
+                              "%s", confirmed
                                   ? "Command confirmed by Electra telemetry"
-                                  : "Command outcome is unknown; refresh before retrying");
+                                  : cloud_acknowledged
+                                        ? "Command outcome is unknown; refresh before retrying"
+                                        : "Command failed before cloud acknowledgement");
                 ++snapshot_.generation;
             }
             continue;

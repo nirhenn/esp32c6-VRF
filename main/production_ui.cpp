@@ -2075,20 +2075,24 @@ void QueueCommand(const UiAction &action)
         switch (action.type) {
             case UiActionType::kSetPower:
                 result = electra_cloud::Manager::Instance().SetPower(
-                    index, action.value != 0);
+                    index, action.value != 0, action.enqueued_at_us,
+                    device.id.data());
                 break;
             case UiActionType::kSetMode:
                 result = electra_cloud::Manager::Instance().SetMode(
-                    index, static_cast<uint8_t>(action.value));
+                    index, static_cast<uint8_t>(action.value),
+                    action.enqueued_at_us, device.id.data());
                 break;
             case UiActionType::kSetFan:
                 result = electra_cloud::Manager::Instance().SetFan(
-                    index, static_cast<uint8_t>(action.value));
+                    index, static_cast<uint8_t>(action.value),
+                    action.enqueued_at_us, device.id.data());
                 break;
             case UiActionType::kSetCoolingSetpoint:
             case UiActionType::kSetHeatingSetpoint:
                 result = electra_cloud::Manager::Instance().SetSetpoint(
-                    index, static_cast<int16_t>(action.value));
+                    index, static_cast<int16_t>(action.value),
+                    action.enqueued_at_us, device.id.data());
                 break;
             default:
                 break;
@@ -3250,3 +3254,17 @@ void ProductionUi_UpdateTelemetry(const SystemTelemetrySnapshot &snapshot)
     std::lock_guard<std::mutex> lock(g_telemetry_mutex);
     g_telemetry = snapshot;
 }
+
+#if CONFIG_APP_ELECTRA_E2E_TEST
+esp_err_t ProductionUi_InjectDevelopmentAction(const UiAction &action)
+{
+    if (!ui_core::IsValidAction(action)) return ESP_ERR_INVALID_ARG;
+    switch (g_actions.Push(action)) {
+        case UiActionStatus::kOk: return ESP_OK;
+        case UiActionStatus::kFull: return ESP_ERR_TIMEOUT;
+        case UiActionStatus::kInvalid: return ESP_ERR_INVALID_ARG;
+        case UiActionStatus::kEmpty: return ESP_ERR_INVALID_STATE;
+    }
+    return ESP_FAIL;
+}
+#endif

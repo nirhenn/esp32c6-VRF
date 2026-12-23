@@ -20,6 +20,7 @@
 #include "zigbee_probe.h"
 #if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
 #include "electra_cloud/electra_cloud.h"
+#include "electra_e2e.h"
 #endif
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
@@ -184,6 +185,11 @@ extern "C" void app_main(void)
     if (electra_result != ESP_OK) {
         HandleStartupFailure("Electra Cloud worker", electra_result, pending_ota);
         return;
+    }
+    const esp_err_t e2e_result = ElectraE2e_Start();
+    if (e2e_result != ESP_OK && e2e_result != ESP_ERR_NOT_SUPPORTED) {
+        ESP_LOGE(TAG, "Electra benchmark runner failed to start: %s",
+                 esp_err_to_name(e2e_result));
     }
 #endif
     if (pending_ota) {

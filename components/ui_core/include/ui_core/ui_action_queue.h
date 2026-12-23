@@ -72,6 +72,9 @@ struct UiAction {
     UiScreen screen = UiScreen::kHome;
     UiResetScope reset_scope = UiResetScope::kNone;
     int32_t value = 0;
+    // Monotonic timestamp captured at the production queue boundary. It is
+    // diagnostic-only and contains no user, zone, or account identity.
+    int64_t enqueued_at_us = 0;
 };
 
 enum class UiActionStatus : uint8_t {
