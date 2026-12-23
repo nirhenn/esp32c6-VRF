@@ -1,5 +1,6 @@
 set(app_sources
         "main.cpp"
+        "electra_e2e.cpp"
         "build_profile.cpp"
         "production_ui.cpp"
         "wallpaper_asset.cpp"

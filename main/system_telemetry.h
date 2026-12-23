@@ -17,3 +17,4 @@ struct SystemTelemetrySnapshot {
 using SystemTelemetryCallback = void (*)(const SystemTelemetrySnapshot &);
 
 void SystemTelemetry_Start(SystemTelemetryCallback callback);
+SystemTelemetrySnapshot SystemTelemetry_GetLatest();

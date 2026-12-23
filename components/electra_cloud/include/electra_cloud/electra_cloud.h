@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string>
 
+#include "electra_cloud/benchmark.h"
 #include "esp_err.h"
 #include "electra_cloud/http_transport.h"
 
@@ -37,6 +38,8 @@ struct Device {
     bool online = false;
     bool power = false;
     bool updating = false;
+    bool command_indeterminate = false;
+    uint64_t telemetry_updated_us = 0;
     int16_t room_temperature_centi_c = 0;
     int16_t setpoint_centi_c = 2200;
     uint8_t mode = 0;
@@ -50,6 +53,7 @@ struct Snapshot {
     std::size_t selected_count = 0;
     uint32_t generation = 0;
     uint32_t retry_after_seconds = 0;
+    CommandTiming last_command_timing{};
     std::array<char, 128> message{};
 };
 
@@ -67,10 +71,18 @@ public:
     esp_err_t SetSelected(std::size_t index, bool selected);
     esp_err_t CommitSelection();
     esp_err_t RefreshDevices();
-    esp_err_t SetPower(std::size_t index, bool power);
-    esp_err_t SetMode(std::size_t index, uint8_t mode);
-    esp_err_t SetFan(std::size_t index, uint8_t fan);
-    esp_err_t SetSetpoint(std::size_t index, int16_t centi_celsius);
+    esp_err_t SetPower(std::size_t index, bool power,
+                       int64_t action_enqueued_us = 0,
+                       const char *expected_device_id = nullptr);
+    esp_err_t SetMode(std::size_t index, uint8_t mode,
+                      int64_t action_enqueued_us = 0,
+                      const char *expected_device_id = nullptr);
+    esp_err_t SetFan(std::size_t index, uint8_t fan,
+                     int64_t action_enqueued_us = 0,
+                     const char *expected_device_id = nullptr);
+    esp_err_t SetSetpoint(std::size_t index, int16_t centi_celsius,
+                          int64_t action_enqueued_us = 0,
+                          const char *expected_device_id = nullptr);
     esp_err_t CancelProvisioning();
     esp_err_t ResetAccount();
     void NotifyNetworkLost();

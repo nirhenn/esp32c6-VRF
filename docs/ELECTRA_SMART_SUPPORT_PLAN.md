@@ -375,6 +375,16 @@ setpoint writes preserve unknown `OPER` fields, serialize on the cloud worker,
 wait for the upstream settle interval, and report success only after fresh
 telemetry. The live three-device non-crossing command gate remains open.
 
+Attended hardware evidence (2026-12-16): a development-only, one-shot test
+injected the same typed actions used by the touchscreen into one uniquely
+selected zone. Auto On and Power Off both passed without a retry or a
+cross-zone write. Auto was confirmed in 7.09 seconds and Off in 7.32 seconds.
+The local UI-to-worker queue contribution was approximately 100 ms; cloud
+acceptance took 1.33--1.37 seconds, and authoritative telemetry changed on the
+second bounded readback. This also verified that a pre-command matching cloud
+snapshot is not accepted as proof of physical execution. The remaining live
+three-device non-crossing matrix is still open.
+
 ### E5 - system and resource validation
 
 - Run Wi-Fi/cloud/UI/Zigbee and Matter or HAP concurrently.
@@ -396,6 +406,12 @@ ran for the observed 62-second boot check with a 2444-byte main-stack reserve,
 healthy watchdog, stable heap minimum of 93064 bytes, and no reboot. This is
 boot validation only; the attended login, 30-minute coexistence soak, one-hour
 poll, outage recovery, and OTA gates remain open.
+
+The 2026-12-16 command test remained stable for a 180-second observation:
+watchdog health stayed good, no panic or reboot occurred, free heap recovered
+to approximately 99 KB, and the observed minimum was 53,216 bytes during the
+two HTTPS command/readback sequences. This is historical evidence only; the
+final 30-command same-strategy run and separate recovery scenario remain open.
 
 ### E6 - release decision
 
