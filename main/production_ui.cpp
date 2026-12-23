@@ -67,6 +67,7 @@ constexpr int64_t kSetupHoldUs = 2LL * 1000 * 1000;
 constexpr int64_t kScopedResetHoldUs = 3LL * 1000 * 1000;
 constexpr int64_t kFactoryResetHoldUs = 5LL * 1000 * 1000;
 constexpr int64_t kIdleOpenHoldUs = 600LL * 1000;
+constexpr int64_t kWakeReleaseGuardUs = 200LL * 1000;
 constexpr char kSetupNvsNamespace[] = "ui_setup";
 constexpr char kSetupNvsKey[] = "progress";
 constexpr char kTag[] = "production_ui";
@@ -258,6 +259,7 @@ std::atomic<bool> g_queue_full{false};
 std::atomic<int64_t> g_last_interaction_us{0};
 std::atomic<bool> g_panel_off{false};
 std::atomic<bool> g_idle_touch_active{false};
+std::atomic<int64_t> g_wake_restore_at_us{0};
 std::mutex g_panel_power_mutex;
 int64_t g_next_panel_off_attempt_us = 0;
 int64_t g_idle_pressed_at_us = 0;
@@ -1652,27 +1654,40 @@ void CreateIdle(lv_obj_t *screen)
                 g_idle_open_emitted = false;
                 WakePanelHardware(&g_idle_woke_from_off);
                 if (g_idle_woke_from_off) {
-                    // Discard the complete physical contact that woke an Off
-                    // panel. Restoring the previous view while the finger is
-                    // still down must not let LVGL synthesize a click for the
-                    // newly exposed control at the same coordinates.
-                    lv_indev_t *indev = lv_indev_active();
-                    if (indev != nullptr) lv_indev_wait_release(indev);
-                    UiAction wake{};
-                    wake.type = UiActionType::kWakeDisplay;
-                    if (g_actions.Push(wake) != UiActionStatus::kOk) {
-                        g_queue_full.store(true);
-                    }
-                    g_idle_pressed_at_us = 0;
-                    g_idle_open_emitted = false;
-                    g_idle_woke_from_off = false;
-                    g_idle_touch_active.store(false);
-                    ESP_LOGI(kTag, "WAKE_TOUCH_CONSUMED wait_release=1");
+                    // Keep the idle overlay alive until this physical contact
+                    // is released. The active view is deliberately not
+                    // restored here, so no control exists beneath the waking
+                    // finger while it is pressed.
+                    ESP_LOGI(kTag, "WAKE_TOUCH_ARMED awaiting_release=1");
                     lv_event_stop_bubbling(event);
                     lv_event_stop_processing(event);
                     return;
                 }
-            } else if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
+            }
+            if (g_idle_woke_from_off) {
+                if (code == LV_EVENT_RELEASED ||
+                    code == LV_EVENT_PRESS_LOST) {
+                    g_wake_restore_at_us.store(
+                        esp_timer_get_time() + kWakeReleaseGuardUs);
+                    g_idle_pressed_at_us = 0;
+                    g_idle_open_emitted = false;
+                    g_idle_woke_from_off = false;
+                    g_idle_touch_active.store(false);
+                    ESP_LOGI(kTag,
+                             "WAKE_TOUCH_RELEASED restore_guard_ms=%lld",
+                             static_cast<long long>(
+                                 kWakeReleaseGuardUs / 1000));
+                }
+                lv_event_stop_bubbling(event);
+                lv_event_stop_processing(event);
+                return;
+            }
+            if (g_wake_restore_at_us.load() != 0) {
+                lv_event_stop_bubbling(event);
+                lv_event_stop_processing(event);
+                return;
+            }
+            if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
                        !g_idle_woke_from_off &&
                        g_idle_pressed_at_us != 0 &&
                        esp_timer_get_time() - g_idle_pressed_at_us >=
@@ -3064,6 +3079,15 @@ void ControllerTask(void *)
         while (g_actions.Pop(&action) == UiActionStatus::kOk) {
             HandleAction(action);
         }
+        int64_t wake_restore_at = g_wake_restore_at_us.load();
+        const int64_t wake_now = esp_timer_get_time();
+        if (wake_restore_at != 0 && wake_now >= wake_restore_at &&
+            g_wake_restore_at_us.compare_exchange_strong(wake_restore_at, 0)) {
+            UiAction wake{};
+            wake.type = UiActionType::kWakeDisplay;
+            HandleAction(wake);
+            ESP_LOGI(kTag, "WAKE_TOUCH_CONSUMED contact_released=1");
+        }
         for (std::size_t index = 0; index < g_pending.size(); ++index) {
             ApplyPending(index);
         }
@@ -3146,6 +3170,7 @@ esp_err_t ProductionUi_Init(const char *)
     g_last_interaction_us.store(esp_timer_get_time());
     g_panel_off.store(false);
     g_idle_touch_active.store(false);
+    g_wake_restore_at_us.store(0);
     g_next_panel_off_attempt_us = 0;
     if (user_display != nullptr) {
         g_active_brightness = user_display->Get_Brightness();
