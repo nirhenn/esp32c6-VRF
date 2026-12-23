@@ -20,7 +20,8 @@ network identifier, controller URL, or unsanitized serial capture.
   zone hold, ±2-pixel shift, brightness control, and wallpaper preference;
 - software-controlled AMOLED Off at 60 seconds with the CST9217 interrupt path
   left active and the first wake touch consumed;
-- safe Dim fallback remains required until CST9217 wake is proven on target.
+- safe Dim fallback remains available if later durability testing finds a
+  CST9217 wake regression.
 
 ## Wi-Fi touchscreen integration and accepted deferral
 
@@ -69,14 +70,21 @@ without creating a second parser or discovery state machine.
 
 ## Rollback and target gate
 
-AMOLED Off is implemented but not yet passing hardware evidence. Before
-shipping it as the default, leave the board untouched through the 30-second
-Dim and 60-second Off thresholds, then prove that a short touch wakes the
-panel without activating the underlying control. Repeat at least 100 Off/wake
+AMOLED Off passed its initial exact-hardware acceptance on 2026-12-23. The
+board entered Dim after 30 seconds and panel Off after 60 seconds while the
+CST9217 interrupt remained active. On revision `217bbac`, the first short touch
+powered the panel and remained on the Idle view without dispatching a UI
+action; a second, separate touch restored the prior Setup view. The serial
+trace recorded `WAKE_TOUCH_CONSUMED panel_only=1 second_tap_required=1`, and no
+panic, watchdog, allocation, panel-command, or touch-I2C failure was observed
+during the acceptance cycle.
+
+This proves the required interaction on the target but is not the full
+durability gate. Before release qualification, repeat at least 100 Off/wake
 cycles, include a held first touch to prove it cannot open the favorite zone,
 and record any panel-command, touch-I2C, watchdog, or allocation failures. If
-the CST9217 interrupt does not wake reliably, retain Dim and disable the second
-transition.
+the CST9217 interrupt does not remain reliable, retain Dim and disable the
+second transition.
 
 Before flashing, independently verify the ignored 16 MiB full-flash backup and
 its documented SHA-256, run the read-only security/eFuse preflight, and confirm
@@ -169,7 +177,8 @@ watchdog event.
   separate release gates.
 - Full factory reset stays disabled until a coordinated erase API can prove
   ownership and preservation rules across every protocol.
-- Panel Off stays disabled until the CST92xx interrupt can wake the target
-  reliably; Dim is the Phase 5 shipping behavior.
+- Panel Off and consumed first-touch wake passed one exact-hardware acceptance
+  cycle; the 100-cycle durability and held-touch qualification remain release
+  gates.
 - Complete Wi-Fi network-switch transaction UX and its extended fault/persistence
   matrix are deferred to overall QA under issue `#31`.
