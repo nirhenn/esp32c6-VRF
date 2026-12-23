@@ -7,6 +7,7 @@
 #include <string>
 
 #include "esp_err.h"
+#include "electra_cloud/http_transport.h"
 
 namespace electra_cloud {
 
@@ -72,6 +73,7 @@ public:
     esp_err_t SetSetpoint(std::size_t index, int16_t centi_celsius);
     esp_err_t CancelProvisioning();
     esp_err_t ResetAccount();
+    void NotifyNetworkLost();
     Snapshot GetSnapshot() const;
 
 private:
@@ -82,6 +84,7 @@ private:
 
     mutable std::mutex mutex_;
     Snapshot snapshot_{};
+    NetworkLossSignal network_loss_{};
     void *queue_ = nullptr;
     bool initialized_ = false;
 };

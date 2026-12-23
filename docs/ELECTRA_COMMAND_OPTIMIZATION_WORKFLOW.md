@@ -1,6 +1,7 @@
 # Electra command optimization workflow
 
-Status: **planned under Phase 6**
+Status: **persistent HTTPS software lifecycle implemented; hardware acceptance
+for issue #38 remains open**
 
 Tracking: parent `#35`; persistent HTTPS session `#38`; latency benchmark
 `#39`; adaptive confirmation polling `#40`; per-zone pending UI `#41`.
@@ -59,6 +60,15 @@ and distinguishes local, TLS/network, cloud-acceptance, and telemetry-settle
 time.
 
 ### Stage B — reuse the worker-owned HTTPS session (`#38`)
+
+Implementation status: the serialized Electra worker owns one persistent HTTPS
+client behind a host-testable lifecycle seam. Complete server-approved
+responses may reuse it. Server close, incomplete/rejected response,
+transport/TLS failure, account reset, cancellation, and worker shutdown destroy
+the handle. The next request creates a new handle; failed requests are never
+replayed. Diagnostics contain only monotonic durations, booleans, and counters.
+Hardware comparison and recovery evidence are still required before closing
+`#38`.
 
 1. Keep one client handle inside the serialized Electra worker.
 2. Reuse it only after a complete request and only while the server permits a

@@ -10,11 +10,14 @@
 
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
+#include "electra_cloud/http_transport.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -65,12 +68,32 @@ struct Session {
     int64_t sid_expires_us = 0;
     int64_t last_sid_attempt_us = 0;
     int64_t last_otp_request_us = 0;
+    PersistentHttpTransport *http = nullptr;
+    NetworkLossSignal *network_loss = nullptr;
+    TransportCounters transport{};
 };
 
 void SecureClear(void *data, std::size_t size)
 {
     volatile uint8_t *bytes = static_cast<volatile uint8_t *>(data);
     while (size-- > 0) *bytes++ = 0;
+}
+
+void ClearSession(Session *session)
+{
+    PersistentHttpTransport *http = session->http;
+    NetworkLossSignal *network_loss = session->network_loss;
+    SecureClear(session, sizeof(*session));
+    session->http = http;
+    session->network_loss = network_loss;
+}
+
+void NetworkEventHandler(void *, esp_event_base_t event_base,
+                         int32_t event_id, void *)
+{
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        Manager::Instance().NotifyNetworkLost();
+    }
 }
 
 bool CopyString(char *destination, std::size_t capacity, const char *source)
@@ -186,48 +209,174 @@ esp_err_t EnsureWallClock()
     return ESP_OK;
 }
 
-esp_err_t HttpPost(const char *payload, std::string *response)
+uint32_t ElapsedMs(int64_t started_us)
 {
-    const esp_err_t clock_result = EnsureWallClock();
-    if (clock_result != ESP_OK) return clock_result;
-    esp_http_client_config_t config{};
-    config.url = kUrl;
-    config.method = HTTP_METHOD_POST;
-    config.timeout_ms = 15000;
-    config.crt_bundle_attach = esp_crt_bundle_attach;
-    config.user_agent = "ESP32-C6 VRF Bridge";
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (client == nullptr) return ESP_ERR_NO_MEM;
-    esp_http_client_set_header(client, "Content-Type", "application/json");
-    esp_http_client_set_post_field(client, payload, std::strlen(payload));
-    esp_err_t result = esp_http_client_open(client, std::strlen(payload));
-    if (result == ESP_OK) {
-        int written = esp_http_client_write(client, payload, std::strlen(payload));
-        if (written != static_cast<int>(std::strlen(payload))) result = ESP_FAIL;
-    }
-    if (result == ESP_OK) {
-        const int64_t content_length = esp_http_client_fetch_headers(client);
-        const int status = esp_http_client_get_status_code(client);
-        if (status < 200 || status >= 300 || content_length > static_cast<int64_t>(kMaximumResponseBytes)) {
-            result = ESP_FAIL;
+    return static_cast<uint32_t>((esp_timer_get_time() - started_us) / 1000);
+}
+
+class EspHttpBackend final : public HttpTransportBackend {
+public:
+    bool IsInitialized() const override { return client_ != nullptr; }
+
+    int32_t Initialize(HttpRequestTiming *timing) override
+    {
+        esp_http_client_config_t config{};
+        config.url = kUrl;
+        config.method = HTTP_METHOD_POST;
+        config.timeout_ms = 15000;
+        config.crt_bundle_attach = esp_crt_bundle_attach;
+        config.user_agent = "ESP32-C6 VRF Bridge";
+        config.keep_alive_enable = true;
+        const int64_t started_us = esp_timer_get_time();
+        client_ = esp_http_client_init(&config);
+        timing->client_init_ms = ElapsedMs(started_us);
+        if (client_ == nullptr) return ESP_ERR_NO_MEM;
+        const esp_err_t header_result = esp_http_client_set_header(
+            client_, "Content-Type", "application/json");
+        if (header_result != ESP_OK) {
+            Reset();
+            return header_result;
         }
+        connection_available_ = false;
+        return ESP_OK;
     }
-    if (result == ESP_OK) {
-        std::array<char, 512> chunk{};
-        response->clear();
-        while (true) {
-            const int count = esp_http_client_read(client, chunk.data(), chunk.size());
-            if (count < 0) { result = ESP_FAIL; break; }
-            if (count == 0) break;
-            if (response->size() + static_cast<std::size_t>(count) > kMaximumResponseBytes) {
-                result = ESP_ERR_INVALID_SIZE;
-                break;
+
+    TransportExchangeResult Exchange(
+        const char *payload, std::string *response,
+        HttpRequestTiming *timing) override
+    {
+        TransportExchangeResult exchange{};
+        if (client_ == nullptr || payload == nullptr || response == nullptr) {
+            exchange.status = ESP_ERR_INVALID_STATE;
+            exchange.failure = TransportFailure::kLocal;
+            return exchange;
+        }
+
+        const std::size_t payload_size = std::strlen(payload);
+        // Stream the body explicitly below. Do not register it with
+        // esp_http_client_set_post_field(): clearing that retained pointer can
+        // remove Content-Type and break the next reused JSON request.
+        const bool reusing = connection_available_;
+        const int64_t open_started_us = esp_timer_get_time();
+        esp_err_t result = esp_http_client_open(client_, payload_size);
+        timing->open_ms = ElapsedMs(open_started_us);
+        if (result == ESP_OK) {
+            exchange.connection_reused = reusing;
+            exchange.connection_opened = !reusing;
+        }
+        if (result == ESP_OK) {
+            const int64_t write_started_us = esp_timer_get_time();
+            const int written = esp_http_client_write(
+                client_, payload, payload_size);
+            timing->write_ms = ElapsedMs(write_started_us);
+            if (written != static_cast<int>(payload_size)) result = ESP_FAIL;
+        }
+        if (result == ESP_OK) {
+            const int64_t headers_started_us = esp_timer_get_time();
+            const int64_t content_length =
+                esp_http_client_fetch_headers(client_);
+            timing->headers_ms = ElapsedMs(headers_started_us);
+            const int status = esp_http_client_get_status_code(client_);
+            if (content_length < 0) {
+                result = ESP_FAIL;
+            } else if (status < 200 || status >= 300 ||
+                       content_length >
+                           static_cast<int64_t>(kMaximumResponseBytes)) {
+                exchange.failure = TransportFailure::kResponseRejected;
+                result = ESP_ERR_INVALID_RESPONSE;
             }
-            response->append(chunk.data(), count);
         }
+        if (result == ESP_OK) {
+            const int64_t read_started_us = esp_timer_get_time();
+            std::array<char, 512> chunk{};
+            response->clear();
+            while (true) {
+                const int count = esp_http_client_read(
+                    client_, chunk.data(), chunk.size());
+                if (count < 0) {
+                    result = ESP_FAIL;
+                    break;
+                }
+                if (count == 0) break;
+                if (response->size() + static_cast<std::size_t>(count) >
+                    kMaximumResponseBytes) {
+                    exchange.failure = TransportFailure::kResponseRejected;
+                    result = ESP_ERR_INVALID_SIZE;
+                    break;
+                }
+                response->append(chunk.data(), count);
+            }
+            timing->read_ms = ElapsedMs(read_started_us);
+        }
+        if (result == ESP_OK &&
+            !esp_http_client_is_complete_data_received(client_)) {
+            exchange.failure = TransportFailure::kResponseRejected;
+            result = ESP_ERR_INVALID_RESPONSE;
+        }
+        if (result != ESP_OK && exchange.failure == TransportFailure::kNone) {
+            exchange.failure = TransportFailure::kTransport;
+        }
+        exchange.status = result;
+        exchange.reusable =
+            result == ESP_OK &&
+            esp_http_client_is_persistent_connection(client_);
+        connection_available_ = exchange.reusable;
+        return exchange;
     }
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
+
+    void Reset() override
+    {
+        if (client_ != nullptr) {
+            esp_http_client_close(client_);
+            esp_http_client_cleanup(client_);
+            client_ = nullptr;
+        }
+        connection_available_ = false;
+    }
+
+private:
+    esp_http_client_handle_t client_ = nullptr;
+    bool connection_available_ = false;
+};
+
+esp_err_t HttpPost(Session *session, const char *payload,
+                   std::string *response, HttpRequestTiming *timing)
+{
+    HttpRequestTiming measured{};
+    measured.attempted = true;
+    const int64_t total_started_us = esp_timer_get_time();
+    if (session == nullptr || session->http == nullptr || payload == nullptr ||
+        response == nullptr) {
+        measured.local_failed = true;
+        measured.total_ms = ElapsedMs(total_started_us);
+        if (session != nullptr) {
+            ++session->transport.request_count;
+            ++session->transport.local_failure_count;
+        }
+        if (timing != nullptr) *timing = measured;
+        return ESP_ERR_INVALID_ARG;
+    }
+    const int64_t clock_started_us = esp_timer_get_time();
+    const esp_err_t clock_result = EnsureWallClock();
+    measured.clock_ms = ElapsedMs(clock_started_us);
+    if (clock_result != ESP_OK) {
+        measured.local_failed = true;
+        measured.total_ms = ElapsedMs(total_started_us);
+        ++session->transport.request_count;
+        ++session->transport.local_failure_count;
+        if (timing != nullptr) *timing = measured;
+        return clock_result;
+    }
+    // Consume as close as possible to the exchange. If disconnect occurs
+    // during the exchange, the backend's transport failure path invalidates
+    // the handle and this sticky signal safely coalesces the next reset.
+    if (session->network_loss != nullptr && session->network_loss->Consume()) {
+        session->http->Reset(true);
+    }
+    const esp_err_t result = static_cast<esp_err_t>(session->http->Post(
+        payload, response, &measured, &session->transport));
+    measured.total_ms = ElapsedMs(total_started_us);
+    if (timing != nullptr) *timing = measured;
     return result;
 }
 
@@ -241,17 +390,24 @@ cJSON *BaseRequest(const char *command)
     return root;
 }
 
-esp_err_t SendJson(cJSON *request, cJSON **response)
+esp_err_t SendJson(Session *session, cJSON *request, cJSON **response,
+                   HttpRequestTiming *timing = nullptr)
 {
-    if (request == nullptr || response == nullptr) return ESP_ERR_INVALID_ARG;
+    if (session == nullptr || request == nullptr || response == nullptr) {
+        cJSON_Delete(request);
+        return ESP_ERR_INVALID_ARG;
+    }
     char *body = cJSON_PrintUnformatted(request);
     cJSON_Delete(request);
     if (body == nullptr) return ESP_ERR_NO_MEM;
     std::string reply;
-    const esp_err_t result = HttpPost(body, &reply);
+    const esp_err_t result = HttpPost(session, body, &reply, timing);
     SecureClear(body, std::strlen(body));
     cJSON_free(body);
-    if (result != ESP_OK) return result;
+    if (result != ESP_OK) {
+        SecureClear(reply.data(), reply.size());
+        return result;
+    }
     *response = cJSON_ParseWithLength(reply.data(), reply.size());
     SecureClear(reply.data(), reply.size());
     return *response == nullptr ? ESP_ERR_INVALID_RESPONSE : ESP_OK;
@@ -283,7 +439,7 @@ esp_err_t ApiRequestOtp(Session *session)
     cJSON_AddStringToObject(data, "imei", session->imei.data());
     cJSON_AddStringToObject(data, "phone", session->phone.data());
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(request, &response);
+    const esp_err_t result = SendJson(session, request, &response);
     const bool accepted = result == ESP_OK && DataSuccess(response);
     cJSON_Delete(response);
     return accepted ? ESP_OK : (result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result);
@@ -299,7 +455,7 @@ esp_err_t CheckOtp(Session *session, const char *otp)
     cJSON_AddStringToObject(data, "os", "android");
     cJSON_AddStringToObject(data, "osver", "M4B30Z");
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(request, &response);
+    const esp_err_t result = SendJson(session, request, &response);
     cJSON *response_data = result == ESP_OK ? ResponseData(response) : nullptr;
     const cJSON *token = response_data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(response_data, "token");
     const bool accepted = result == ESP_OK && DataSuccess(response) &&
@@ -326,7 +482,7 @@ esp_err_t ValidateToken(Session *session, bool force)
     cJSON_AddStringToObject(data, "os", "android");
     cJSON_AddStringToObject(data, "osver", "M4B30Z");
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(request, &response);
+    const esp_err_t result = SendJson(session, request, &response);
     cJSON *response_data = result == ESP_OK ? ResponseData(response) : nullptr;
     const cJSON *sid = response_data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(response_data, "sid");
     const cJSON *description = response_data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(response_data, "res_desc");
@@ -351,7 +507,7 @@ esp_err_t FetchDevices(Session *session, Snapshot *snapshot)
     cJSON *request = BaseRequest("GET_DEVICES");
     cJSON_AddStringToObject(request, "sid", session->sid.data());
     cJSON *response = nullptr;
-    result = SendJson(request, &response);
+    result = SendJson(session, request, &response);
     cJSON *data = result == ESP_OK ? ResponseData(response) : nullptr;
     cJSON *devices = data == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(data, "devices");
     if (result != ESP_OK || !ApiSuccess(response) || !cJSON_IsArray(devices)) {
@@ -447,7 +603,7 @@ esp_err_t FetchTelemetry(Session *session, Device *device, std::string *operatio
     cJSON_AddStringToObject(request_data, "id", device->id.data());
     cJSON_AddStringToObject(request_data, "commandName", "OPER,DIAG_L2");
     cJSON *response = nullptr;
-    esp_err_t result = SendJson(request, &response);
+    esp_err_t result = SendJson(session, request, &response);
     cJSON *data = result == ESP_OK ? ResponseData(response) : nullptr;
     cJSON *command_json = data == nullptr ? nullptr :
         cJSON_GetObjectItemCaseSensitive(data, "commandJson");
@@ -563,7 +719,7 @@ esp_err_t SendOperation(Session *session, const Device &device,
     SecureClear(serialized, std::strlen(serialized));
     cJSON_free(serialized);
     cJSON *response = nullptr;
-    const esp_err_t result = SendJson(request, &response);
+    const esp_err_t result = SendJson(session, request, &response);
     const bool accepted = result == ESP_OK && DataSuccess(response);
     cJSON_Delete(response);
     return accepted ? ESP_OK : (result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result);
@@ -611,7 +767,16 @@ esp_err_t Manager::Initialize()
     if (initialized_) return ESP_OK;
     queue_ = xQueueCreate(6, sizeof(Command));
     if (queue_ == nullptr) return ESP_ERR_NO_MEM;
+    const esp_err_t event_result = esp_event_handler_register(
+        WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &NetworkEventHandler, nullptr);
+    if (event_result != ESP_OK) {
+        vQueueDelete(static_cast<QueueHandle_t>(queue_));
+        queue_ = nullptr;
+        return event_result;
+    }
     if (xTaskCreate(WorkerEntry, "electra_cloud", 8192, this, 4, nullptr) != pdPASS) {
+        esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
+                                     &NetworkEventHandler);
         vQueueDelete(static_cast<QueueHandle_t>(queue_));
         queue_ = nullptr;
         return ESP_ERR_NO_MEM;
@@ -620,6 +785,11 @@ esp_err_t Manager::Initialize()
     Command command{};
     xQueueSend(static_cast<QueueHandle_t>(queue_), &command, 0);
     return ESP_OK;
+}
+
+void Manager::NotifyNetworkLost()
+{
+    network_loss_.Notify();
 }
 
 esp_err_t Manager::RequestOtp(const char *phone)
@@ -765,7 +935,11 @@ void Manager::WorkerEntry(void *context)
 
 void Manager::Worker()
 {
+    EspHttpBackend http_backend;
+    PersistentHttpTransport http_transport(&http_backend);
     Session session{};
+    session.http = &http_transport;
+    session.network_loss = &network_loss_;
     std::array<std::string, kMaximumDevices> operations{};
     Command command{};
     while (true) {
@@ -796,7 +970,8 @@ void Manager::Worker()
         }
         if (command.type == CommandType::kReset) {
             const esp_err_t result = EraseCredentials();
-            SecureClear(&session, sizeof(session));
+            http_transport.Reset(true);
+            ClearSession(&session);
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 snapshot_ = {};
@@ -849,6 +1024,7 @@ void Manager::Worker()
             continue;
         }
         if (command.type == CommandType::kCancel) {
+            http_transport.Reset(true);
             SecureClear(session.phone.data(), session.phone.size());
             SecureClear(session.token.data(), session.token.size());
             SecureClear(session.sid.data(), session.sid.size());
@@ -965,7 +1141,8 @@ void Manager::Worker()
             ++snapshot_.generation;
         }
     }
-    SecureClear(&session, sizeof(session));
+    http_transport.Reset(false);
+    ClearSession(&session);
     vTaskDelete(nullptr);
 }
 
