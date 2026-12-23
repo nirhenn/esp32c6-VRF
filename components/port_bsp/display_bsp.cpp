@@ -111,6 +111,10 @@ void DisplayPort::DisplayPort_TouchInit(void) {
     is_touchinitialized_ = true;
 }
 
+esp_err_t DisplayPort::SetDisplayEnabled(bool enabled) {
+    return esp_lcd_panel_disp_on_off(panel_handle, enabled);
+}
+
 void DisplayPort::Set_Backlight(uint8_t brightness) {
     if(brightness > 100) brightness = 100;
     brightness_ = brightness;

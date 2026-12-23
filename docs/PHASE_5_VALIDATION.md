@@ -18,7 +18,9 @@ network identifier, controller URL, or unsanitized serial capture.
 - sanitized diagnostics and measured scoped-reset holds;
 - 30-second Active-to-Dim glance view, consumed wake tap, deliberate favorite
   zone hold, ±2-pixel shift, brightness control, and wallpaper preference;
-- safe Dim fallback. AMOLED Off is disabled until CST92xx wake is proven.
+- software-controlled AMOLED Off at 60 seconds with the CST9217 interrupt path
+  left active and the first wake touch consumed;
+- safe Dim fallback remains required until CST9217 wake is proven on target.
 
 ## Wi-Fi touchscreen integration and accepted deferral
 
@@ -66,6 +68,15 @@ approved shipping ceiling is six, and Phase 6 must prove seventh-zone rejection
 without creating a second parser or discovery state machine.
 
 ## Rollback and target gate
+
+AMOLED Off is implemented but not yet passing hardware evidence. Before
+shipping it as the default, leave the board untouched through the 30-second
+Dim and 60-second Off thresholds, then prove that a short touch wakes the
+panel without activating the underlying control. Repeat at least 100 Off/wake
+cycles, include a held first touch to prove it cannot open the favorite zone,
+and record any panel-command, touch-I2C, watchdog, or allocation failures. If
+the CST9217 interrupt does not wake reliably, retain Dim and disable the second
+transition.
 
 Before flashing, independently verify the ignored 16 MiB full-flash backup and
 its documented SHA-256, run the read-only security/eFuse preflight, and confirm
