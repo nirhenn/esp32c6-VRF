@@ -3111,10 +3111,16 @@ void ControllerTask(void *)
         const int64_t wake_now = esp_timer_get_time();
         if (wake_restore_at != 0 && wake_now >= wake_restore_at &&
             g_wake_restore_at_us.compare_exchange_strong(wake_restore_at, 0)) {
-            UiAction wake{};
-            wake.type = UiActionType::kWakeDisplay;
-            HandleAction(wake);
-            ESP_LOGI(kTag, "WAKE_TOUCH_CONSUMED contact_released=1");
+            // An Off-originating contact only powers the panel. Keep the idle
+            // view in place so waking cannot look like navigation or execute
+            // the pre-idle screen transition. A second, separate tap on the
+            // awake idle view queues kWakeDisplay and restores the prior view.
+            g_model.display_off = false;
+            g_model.display_dimmed = true;
+            g_model.screen = UiScreen::kIdle;
+            g_last_interaction_us.store(wake_now);
+            ESP_LOGI(kTag,
+                     "WAKE_TOUCH_CONSUMED panel_only=1 second_tap_required=1");
         }
         int64_t input_enable_at = g_wake_input_enable_at_us.load();
         if (input_enable_at != 0 && wake_now >= input_enable_at &&
