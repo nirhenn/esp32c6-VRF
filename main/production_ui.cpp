@@ -1651,6 +1651,27 @@ void CreateIdle(lv_obj_t *screen)
                 g_idle_pressed_at_us = now;
                 g_idle_open_emitted = false;
                 WakePanelHardware(&g_idle_woke_from_off);
+                if (g_idle_woke_from_off) {
+                    // Discard the complete physical contact that woke an Off
+                    // panel. Restoring the previous view while the finger is
+                    // still down must not let LVGL synthesize a click for the
+                    // newly exposed control at the same coordinates.
+                    lv_indev_t *indev = lv_indev_active();
+                    if (indev != nullptr) lv_indev_wait_release(indev);
+                    UiAction wake{};
+                    wake.type = UiActionType::kWakeDisplay;
+                    if (g_actions.Push(wake) != UiActionStatus::kOk) {
+                        g_queue_full.store(true);
+                    }
+                    g_idle_pressed_at_us = 0;
+                    g_idle_open_emitted = false;
+                    g_idle_woke_from_off = false;
+                    g_idle_touch_active.store(false);
+                    ESP_LOGI(kTag, "WAKE_TOUCH_CONSUMED wait_release=1");
+                    lv_event_stop_bubbling(event);
+                    lv_event_stop_processing(event);
+                    return;
+                }
             } else if (code == LV_EVENT_PRESSING && !g_idle_open_emitted &&
                        !g_idle_woke_from_off &&
                        g_idle_pressed_at_us != 0 &&
