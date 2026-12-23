@@ -12,7 +12,9 @@ namespace {
 
 using electra_cloud::HttpRequestTiming;
 using electra_cloud::HttpTransportBackend;
+using electra_cloud::NetworkLossSignal;
 using electra_cloud::PersistentHttpTransport;
+using electra_cloud::SecureWipeString;
 using electra_cloud::TransportCounters;
 using electra_cloud::TransportExchangeResult;
 using electra_cloud::TransportFailure;
@@ -45,7 +47,11 @@ public:
         assert(!script.empty());
         const TransportExchangeResult result = script.front();
         script.erase(script.begin());
-        if (result.status == 0) *response = "{}";
+        if (result.status == 0) {
+            *response = "{}";
+        } else if (!failure_response.empty()) {
+            *response = failure_response;
+        }
         --active_exchanges;
         return result;
     }
@@ -63,6 +69,7 @@ public:
     int reset_calls = 0;
     int active_exchanges = 0;
     int maximum_active_exchanges = 0;
+    std::string failure_response;
     std::vector<TransportExchangeResult> script;
 };
 
@@ -82,6 +89,47 @@ TransportExchangeResult Reused(bool reusable = true)
             .connection_opened = false,
             .connection_reused = true,
             .reusable = reusable};
+}
+
+void TestSecureWipeOverwritesEveryActiveByte()
+{
+    std::string response = "partial-secret-bearing-response";
+    const std::size_t original_size = response.size();
+    SecureWipeString(&response);
+    assert(response.size() == original_size);
+    assert(std::all_of(response.begin(), response.end(), [](char value) {
+        return value == 0;
+    }));
+}
+
+void TestNetworkLossSignalIsStickyAndCoalesced()
+{
+    NetworkLossSignal signal;
+    assert(!signal.Consume());
+    signal.Notify();
+    signal.Notify();
+    assert(signal.Consume());
+    assert(!signal.Consume());
+}
+
+void TestConsumedNetworkLossResetsBeforeNextExchange()
+{
+    FakeBackend backend;
+    backend.initialized = true;
+    backend.script = {Opened()};
+    PersistentHttpTransport transport(&backend);
+    NetworkLossSignal signal;
+    TransportCounters counters{};
+    HttpRequestTiming timing{};
+    std::string response;
+
+    signal.Notify();
+    if (signal.Consume()) transport.Reset(true);
+    assert(transport.Post("after-wifi-loss", &response, &timing, &counters) ==
+           0);
+    assert(backend.reset_calls == 1);
+    assert(backend.initialize_calls == 1);
+    assert(counters.reconnect_count == 1);
 }
 
 void TestHealthyConnectionIsReused()
@@ -107,6 +155,7 @@ void TestHealthyConnectionIsReused()
 void TestTransportFailureResetsWithoutRetry()
 {
     FakeBackend backend;
+    backend.failure_response = "partial-secret-bearing-response";
     backend.script = {
         {.status = -7,
          .failure = TransportFailure::kTransport,
@@ -265,6 +314,9 @@ void TestScriptedRequestReadbackSequenceHasNoCounterDrift()
 
 int main()
 {
+    TestSecureWipeOverwritesEveryActiveByte();
+    TestNetworkLossSignalIsStickyAndCoalesced();
+    TestConsumedNetworkLossResetsBeforeNextExchange();
     TestHealthyConnectionIsReused();
     TestTransportFailureResetsWithoutRetry();
     TestServerCloseForcesNextRequestToReconnect();

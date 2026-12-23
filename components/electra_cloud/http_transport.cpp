@@ -2,6 +2,25 @@
 
 namespace electra_cloud {
 
+void SecureWipeString(std::string *value)
+{
+    if (value == nullptr || value->empty()) return;
+    volatile char *bytes = value->data();
+    for (std::size_t index = 0; index < value->size(); ++index) {
+        bytes[index] = 0;
+    }
+}
+
+void NetworkLossSignal::Notify()
+{
+    pending_.store(true, std::memory_order_release);
+}
+
+bool NetworkLossSignal::Consume()
+{
+    return pending_.exchange(false, std::memory_order_acq_rel);
+}
+
 PersistentHttpTransport::PersistentHttpTransport(HttpTransportBackend *backend)
     : backend_(backend)
 {
@@ -26,6 +45,7 @@ int32_t PersistentHttpTransport::Post(const char *payload,
     *timing = {};
     timing->attempted = true;
     timing->clock_ms = clock_ms;
+    SecureWipeString(response);
     response->clear();
     ++counters->request_count;
 
@@ -75,7 +95,10 @@ int32_t PersistentHttpTransport::Post(const char *payload,
             exchange.failure == TransportFailure::kTransport;
         backend_->Reset();
         reconnect_pending_ = reconnect_pending_ || connection_was_attempted;
-        if (exchange.status != 0) response->clear();
+        if (exchange.status != 0) {
+            SecureWipeString(response);
+            response->clear();
+        }
     }
     return exchange.status;
 }

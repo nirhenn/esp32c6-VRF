@@ -1,11 +1,28 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
 #include "electra_cloud/transport_diagnostics.h"
 
 namespace electra_cloud {
+
+// Wipe the active bytes without changing the string length. Callers can then
+// clear the string without leaving secret-bearing response bytes behind in its
+// retained allocation.
+void SecureWipeString(std::string *value);
+
+// Wi-Fi callbacks only publish this sticky signal. The serialized Electra
+// worker consumes it immediately before an HTTP exchange and owns the reset.
+class NetworkLossSignal {
+public:
+    void Notify();
+    bool Consume();
+
+private:
+    std::atomic<bool> pending_{false};
+};
 
 enum class TransportFailure : uint8_t {
     kNone,

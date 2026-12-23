@@ -10,11 +10,13 @@
 
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "electra_cloud/http_transport.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -67,6 +69,7 @@ struct Session {
     int64_t last_sid_attempt_us = 0;
     int64_t last_otp_request_us = 0;
     PersistentHttpTransport *http = nullptr;
+    NetworkLossSignal *network_loss = nullptr;
     TransportCounters transport{};
 };
 
@@ -79,8 +82,18 @@ void SecureClear(void *data, std::size_t size)
 void ClearSession(Session *session)
 {
     PersistentHttpTransport *http = session->http;
+    NetworkLossSignal *network_loss = session->network_loss;
     SecureClear(session, sizeof(*session));
     session->http = http;
+    session->network_loss = network_loss;
+}
+
+void NetworkEventHandler(void *, esp_event_base_t event_base,
+                         int32_t event_id, void *)
+{
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        Manager::Instance().NotifyNetworkLost();
+    }
 }
 
 bool CopyString(char *destination, std::size_t capacity, const char *source)
@@ -353,6 +366,12 @@ esp_err_t HttpPost(Session *session, const char *payload,
         ++session->transport.local_failure_count;
         if (timing != nullptr) *timing = measured;
         return clock_result;
+    }
+    // Consume as close as possible to the exchange. If disconnect occurs
+    // during the exchange, the backend's transport failure path invalidates
+    // the handle and this sticky signal safely coalesces the next reset.
+    if (session->network_loss != nullptr && session->network_loss->Consume()) {
+        session->http->Reset(true);
     }
     const esp_err_t result = static_cast<esp_err_t>(session->http->Post(
         payload, response, &measured, &session->transport));
@@ -748,7 +767,16 @@ esp_err_t Manager::Initialize()
     if (initialized_) return ESP_OK;
     queue_ = xQueueCreate(6, sizeof(Command));
     if (queue_ == nullptr) return ESP_ERR_NO_MEM;
+    const esp_err_t event_result = esp_event_handler_register(
+        WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &NetworkEventHandler, nullptr);
+    if (event_result != ESP_OK) {
+        vQueueDelete(static_cast<QueueHandle_t>(queue_));
+        queue_ = nullptr;
+        return event_result;
+    }
     if (xTaskCreate(WorkerEntry, "electra_cloud", 8192, this, 4, nullptr) != pdPASS) {
+        esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
+                                     &NetworkEventHandler);
         vQueueDelete(static_cast<QueueHandle_t>(queue_));
         queue_ = nullptr;
         return ESP_ERR_NO_MEM;
@@ -757,6 +785,11 @@ esp_err_t Manager::Initialize()
     Command command{};
     xQueueSend(static_cast<QueueHandle_t>(queue_), &command, 0);
     return ESP_OK;
+}
+
+void Manager::NotifyNetworkLost()
+{
+    network_loss_.Notify();
 }
 
 esp_err_t Manager::RequestOtp(const char *phone)
@@ -906,6 +939,7 @@ void Manager::Worker()
     PersistentHttpTransport http_transport(&http_backend);
     Session session{};
     session.http = &http_transport;
+    session.network_loss = &network_loss_;
     std::array<std::string, kMaximumDevices> operations{};
     Command command{};
     while (true) {
