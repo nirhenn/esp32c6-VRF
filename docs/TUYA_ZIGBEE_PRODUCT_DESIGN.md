@@ -26,7 +26,7 @@ to the repository. The tables below are the repository-owned specification.
 | Development solution | Custom | Confirmed |
 | Cloud access mode | MCU SDK | Confirmed by portal audit |
 | Lifecycle state | Developing | Must remain unreleased until the gates in this document pass |
-| Active zones | Up to 8 | Product limit |
+| Active zones | Up to 6 | Product limit |
 | Discovered CCM slots | Up to 64 | Reported inventory limit |
 
 For a native Tuya Zigbee implementation, the PID is stored in the Basic cluster
@@ -70,10 +70,12 @@ frames and not evidence for a native ESP32-C6 `0xEF00` implementation.
 
 ## 2. Product function model
 
-The product export defines 60 unique custom DPs, IDs 101 through 160. Four are
-global and seven are reserved for each of eight stable zone slots. A typical
-six-zone installation uses zone slots 1 through 6; slots 7 and 8 remain
-defined so adding a zone does not change the product schema.
+The reviewed portal export historically defines 60 unique custom DPs, IDs 101
+through 160. The approved product contract now uses 46 DPs: four global DPs
+and seven for each of six stable zone slots, IDs 101 through 146. IDs 147
+through 160 are legacy zone-7/8 definitions. Remove them before product release
+if the portal permits an in-place schema revision; otherwise keep them reserved,
+inactive, and hidden. Firmware must never expose more than six enabled zones.
 
 Tuya recommends no more than 40 combined standard and custom functions. This
 product exceeds that recommendation and therefore requires explicit stability
@@ -88,7 +90,7 @@ semantics. See Tuya's
 | DP | Identifier | Name | Direction | Type | Properties | Operation |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 101 | `zone_count` | Discovered Zone Count | Report only | Value | 0–64, step 1, scale 0, zones | Number of valid CCM slots discovered, including disabled slots |
-| 102 | `enabled_zone_count` | Enabled Zone Count | Report only | Value | 0–8, step 1, scale 0, zones | Number of zones selected for control and protocol exposure |
+| 102 | `enabled_zone_count` | Enabled Zone Count | Report only | Value | 0–6, step 1, scale 0, zones | Number of zones selected for control and protocol exposure |
 | 103 | `ccm_online` | CCM Online | Report only | Boolean | — | True only while the bound CCM has a fresh, valid status path |
 | 104 | `refresh_zones` | Refresh Zones | Send and report | Boolean | — | Writing true requests bounded read-only rediscovery; false is a no-op; the device reports false when the request completes or is rejected |
 
@@ -107,8 +109,8 @@ and returns DP 104 to false. It never calls a CCM control endpoint.
 | 4 | 126 | 127 | 128 | 129 | 130 | 131 | 132 |
 | 5 | 133 | 134 | 135 | 136 | 137 | 138 | 139 |
 | 6 | 140 | 141 | 142 | 143 | 144 | 145 | 146 |
-| 7 | 147 | 148 | 149 | 150 | 151 | 152 | 153 |
-| 8 | 154 | 155 | 156 | 157 | 158 | 159 | 160 |
+
+Legacy IDs 147–160 are not zone allocations in the six-zone release model.
 
 For zone number `n`, the base DP is `105 + 7 × (n - 1)`. The identifiers and
 semantics are identical for every zone:
@@ -269,7 +271,7 @@ The product uses category **Others** and custom functions, so panel behavior
 must be verified rather than assumed. The required panel presents:
 
 - CCM online status plus discovered and enabled zone counts;
-- six typical and up to eight possible zone cards;
+- up to six zone cards;
 - zone name, availability, power, current temperature, setpoint, mode, and fan;
 - unavailable and stale states without showing a pending value as confirmed;
 - a deliberate refresh-zones action with progress and completion feedback;
@@ -290,8 +292,10 @@ HTTPS destination and privacy treatment, and recheck billing before release.
 
 Complete these stages in order:
 
-1. **Product Functions:** verify exactly 60 unique DPs, IDs 101–160, with the
+1. **Product Functions:** revise and verify 46 active DPs, IDs 101–146, with the
    names, directions, types, ranges, scales, steps, and enums in this document.
+   If the portal cannot remove IDs 147–160 in place, record them as inactive
+   legacy reservations and verify that neither firmware nor panel exposes them.
 2. **Hardware Development:** select the approved Tuya Zigbee module and
    generate its MCU SDK documents. Do not generate a firmware key or production
    authorization until the security and provisioning design is approved.
@@ -313,8 +317,9 @@ Complete these stages in order:
 
 ### Product-definition gate
 
-- The exported product contains 60 unique identifiers and unique IDs 101–160.
-- All eight zone blocks match the common seven-DP schema.
+- The release product contains 46 active identifiers and unique IDs 101–146.
+- All six active zone blocks match the common seven-DP schema; any retained
+  IDs 147–160 are inactive legacy reservations.
 - The export checksum and review date are recorded.
 - No credential, license, token, or device-specific secret is present.
 
@@ -337,13 +342,13 @@ Complete these stages in order:
 
 - Six enabled zones are visible and independently controllable in the target
   installation.
-- Zone 7 and 8 absence is represented cleanly; simulated eight-zone testing
-  proves the product limit.
+- A seventh enabled zone is rejected and no zone-7/8 control appears in the
+  gateway or panel.
 - No command or report crosses zone boundaries.
 
 ### Release gate
 
-- The 60-DP product passes the additional stability testing required by the
+- The active DP model passes the additional stability testing required by the
   platform warning, including a minimum 24-hour Wi-Fi/Zigbee/CCM/UI soak.
 - Panel, automations, reporting, offline behavior, and reset behavior match
   this design.

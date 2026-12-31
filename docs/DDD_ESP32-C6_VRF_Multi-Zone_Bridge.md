@@ -5,12 +5,13 @@ Status: **authoritative**
 Target: Waveshare ESP32-C6-Touch-AMOLED-2.16, 16 MB flash, 480×480 AMOLED,
 512 KB SRAM, no PSRAM
 
-HVAC interface: Electra ELVCCI-015 / Midea CCM-15 over local HTTP/XML
+HVAC backends: Electra ELVCCI-015 / Midea CCM-15 over local HTTP/XML, or an
+optional build-time-exclusive Electra Smart cloud backend
 
 ## 1. Product definition
 
 The device is a local multi-zone thermostat panel and protocol bridge. It
-discovers a CCM controller and its indoor VRF units, presents up to eight
+discovers a CCM controller and its indoor VRF units, presents up to six
 enabled zones on the touchscreen, and exposes each enabled zone independently
 through Zigbee plus one native Wi-Fi ecosystem.
 
@@ -42,7 +43,7 @@ Device.
 ## 2. Scope and limits
 
 The CCM status model contains slots `p00` through `p63`. Firmware discovers
-and records all 64 slots but exposes at most eight enabled zones in version 1.
+and records all 64 slots but exposes at most six enabled zones in version 1.
 The target installation contains six indoor units and must be configured by
 discovery rather than manually entering six indexes.
 
@@ -50,15 +51,17 @@ Version 1 includes:
 
 - automatic, read-only CCM discovery with manual IP/hostname fallback;
 - indoor-unit enumeration, review, naming, room assignment, and selection;
-- local control and confirmed status for eight enabled zones;
+- local control and confirmed status for six enabled zones;
 - independent thermostat exposure per enabled zone over Zigbee and either
   Matter or HAP;
 - Wi-Fi, CCM, Zigbee, Matter/HAP setup, diagnostics, and scoped recovery;
 - two OTA application slots with rollback.
 
-Version 1 does not include multiple display coordination, ESP-NOW, cloud
-control, local voice control, or more than eight active zones. Those require
-separate designs and resource validation.
+Version 1 does not include multiple display coordination, ESP-NOW, local voice
+control, or more than six active zones. The default CCM image contains no cloud
+control. An optional cloud-dependent Electra Smart image is governed by
+[ELECTRA_SMART_SUPPORT_PLAN.md](ELECTRA_SMART_SUPPORT_PLAN.md) and requires its
+own security, live-account, resource, and release gates.
 
 ## 3. Safety and resource invariants
 
@@ -166,9 +169,25 @@ a successful write, the worker reads status and only confirms completion when
 the target zone reflects the request. Timeouts and mismatches publish failure
 without altering confirmed state.
 
+### 5.4 Development validation environment
+
+A physical CCM controller is not currently available. CCM discovery, parsing,
+control, confirmation, timeout, and recovery work therefore uses the
+deterministic Phase 4 Python emulator for both supported dialects. The emulator
+is the required development and CI backend, not evidence of physical
+ELVCCI-015 interoperability. Phase 7 remains blocked on live hardware and must
+repeat the protocol-map, timing, sentinel, and six-zone acceptance gates before
+release.
+
+The optional Electra Smart backend may be developed against the production
+service only through an explicit, attended login. The current validation
+account is expected to enumerate three AC units. No phone number, OTP, token,
+SID, device identifier, or unsanitized response may enter source control, CI,
+or ordinary logs; deterministic automation uses sanitized fixtures.
+
 ## 6. Zone model and persistence
 
-`ZoneRegistry` has fixed capacity for 64 discovered slots and eight enabled
+`ZoneRegistry` has fixed capacity for 64 discovered slots and six enabled
 zones. Each enabled zone has a stable, generated `ZoneId` and stores:
 
 ```cpp
@@ -206,7 +225,7 @@ disappears stays registered and offline until explicitly removed.
 ### 7.1 Zigbee
 
 One Zigbee ZED exposes one persisted HA thermostat endpoint per enabled zone,
-initially from endpoint range 10–17. Candidate clusters are Basic `0x0000`,
+initially from endpoint range 10–15. Candidate clusters are Basic `0x0000`,
 Identify `0x0003`, Time `0x000A`, OTA client `0x0019`, Thermostat `0x0201`,
 Fan Control `0x0202`, and Thermostat UI Configuration `0x0204`.
 
@@ -221,9 +240,11 @@ the hub only exposes the first endpoint, capture the interview and traffic and
 evaluate the supported Tuya module/coprocessor product path. Never invent
 `0xEF00` frames, DP numbers, or silently reduce the product to one Zigbee zone.
 
-Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) reserves custom DP IDs 101–160:
-four global inventory/CCM DPs and seven DPs for each of eight stable zone
-slots. The allocation, portal configuration, pairing, authorization, gateway
+Tuya product `esp32c6-vrf` (PID `v8k4nfzy`) uses custom DP IDs 101–146:
+four global inventory/CCM DPs and seven DPs for each of six stable zone
+slots. The previously exported IDs 147–160 are legacy definitions and must be
+removed before release where the portal permits, or kept inactive and reserved
+if PID compatibility prevents removal. The allocation, portal configuration, pairing, authorization, gateway
 conversion, panel behavior, and release gates are normative in
 [TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md). The DP model is
 approved. The portal audit selects MCU SDK and offers supported Tuya Zigbee
@@ -312,7 +333,8 @@ progressive heap loss, and radio reconnect behavior.
 
 - The target CCM is automatically located or manually configured.
 - The installation's six indoor units are discovered without manual indexes.
-- Up to eight zones can be enabled; excess discovered slots remain selectable.
+- Up to six zones can be enabled; excess discovered slots remain discoverable
+  but cannot be enabled until another zone is disabled.
 - Zone identities and names survive reboot, DHCP changes, and CCM outages.
 - Missing units stay exposed as offline and recover without recreation.
 - Every UI or ecosystem command reaches the correct CCM index and is confirmed
@@ -326,6 +348,6 @@ progressive heap loss, and radio reconnect behavior.
 - UI and protocol callbacks never block on CCM I/O.
 - Wi-Fi, CCM, or gateway loss does not reset or freeze the panel.
 - No secrets appear in normal, debug, crash, or commissioning logs.
-- Eight-zone mixed-load tests retain documented heap and stack margins.
+- Six-zone mixed-load tests retain documented heap and stack margins.
 - OTA rollback and the checksum-verified development-board restore remain
   viable until a later irreversible security phase replaces them.

@@ -30,14 +30,21 @@ and recovery documentation for the ESP32-C6 multi-zone VRF bridge.
   hardware validation, and exit criteria.
 - [Phase 5 validation record](PHASE_5_VALIDATION.md) — reproducible software,
   security, image, rollback, and target-hardware evidence for UI closeout.
+- [Phase 6 ecosystem/backend integration plan](PHASE_6_ECOSYSTEM_BACKEND_INTEGRATION_PLAN.md)
+  — six-zone migration, shared protocol routing, CCM emulator validation,
+  optional Electra Smart production-account gates, and closeout criteria.
 - [CCM15 protocol provenance](CCM15_PROTOCOL_PROVENANCE.md) — pinned upstream
   behavioral reference, dialect boundary, and physical-validation limits.
 - [Electra Smart support plan](ELECTRA_SMART_SUPPORT_PLAN.md) — proposed,
   compile-time alternative Electra Cloud HVAC backend, including provisioning,
   security, state confirmation, delivery phases, and acceptance gates.
+- [Electra command optimization workflow](ELECTRA_COMMAND_OPTIMIZATION_WORKFLOW.md)
+  — issue-backed HTTPS reuse, latency benchmarking, adaptive readback, per-zone
+  pending UI, safety gates, and rollback sequence.
 - [Tuya Zigbee product design](TUYA_ZIGBEE_PRODUCT_DESIGN.md) — Tuya portal
-  settings, the canonical 60-DP model, gateway conversion strategy, pairing,
-  authorization, panel operation, and release gates.
+  settings, the six-zone 46-active-DP model and legacy portal reservations,
+  gateway conversion strategy, pairing, authorization, panel operation, and
+  release gates.
 - [Development workflow](DEVELOPMENT_WORKFLOW.md) — required issue, branch,
   verification, pull-request, review, and merge process.
 - [UI/UX design](UI_UX_DESIGN.md) — onboarding, zone dashboard, pairing,

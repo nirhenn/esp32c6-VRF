@@ -69,7 +69,7 @@ the separately configured Zigbee coordinator.
    commissioner connected, Wi-Fi configured, fabric added, operational.
 3. Find CCM automatically or enter a validated address manually.
 4. Confirm controller and scan all 64 unit slots.
-5. Review discovered units, edit names/rooms, and enable up to eight.
+5. Review discovered units, edit names/rooms, and enable up to six.
 6. Create Matter bridged endpoints and show completion/refresh guidance.
 7. Pair the multi-endpoint Zigbee device with Zemismart.
 8. Review system summary and enter the dashboard.
@@ -113,7 +113,7 @@ current temperature/mode when valid, status, and enabled toggle. Default names
 are `AC 01` through `AC 64`. The top summary shows detected, online, enabled,
 and missing counts separately.
 
-All valid units are shown. Enabling the ninth unit explains the eight-zone
+All valid units are shown. Enabling the seventh unit explains the six-zone
 limit and requires another selection to be disabled. New units require review;
 they are not published automatically. A previously configured missing unit
 remains in the list as offline. Removal is explicit and explains the effect on
@@ -255,7 +255,7 @@ and icons are flash-resident. All LVGL access uses the existing display lock.
 ## 12. UX acceptance tests
 
 - Complete Matter and HAP setup without a serial console.
-- Discover and name the target six units, and reject a ninth enabled selection.
+- Discover and name the target six units, and reject a seventh enabled selection.
 - Distinguish requested from confirmed state without instruction.
 - Identify which zone is being controlled on every screen.
 - Recover from wrong Wi-Fi, unavailable CCM, malformed scan, interrupted

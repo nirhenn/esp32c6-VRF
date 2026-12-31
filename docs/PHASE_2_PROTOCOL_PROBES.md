@@ -269,8 +269,10 @@ partial interviews are evidence and remain attached to the relevant issue.
 
 ## Tuya custom-product probe
 
-The portal product `esp32c6-vrf` (PID `v8k4nfzy`) has a canonical 60-DP
-definition covering four global fields and eight seven-DP zone blocks. The
+The portal product `esp32c6-vrf` (PID `v8k4nfzy`) had a reviewed 60-DP export
+covering four global fields and eight seven-DP zone blocks. This is
+historical portal evidence; the approved release contract now uses six active
+zone blocks and treats IDs 147–160 as removable or inactive legacy definitions. The
 complete portal, DP, gateway, pairing, panel, authorization, and release design
 is [TUYA_ZIGBEE_PRODUCT_DESIGN.md](TUYA_ZIGBEE_PRODUCT_DESIGN.md).
 
@@ -287,7 +289,8 @@ protocol between the host MCU and module. Therefore:
    setpoint, current temperature, and mode;
 4. prove that the exact M6 creates a subdevice and passes bidirectional command
    and report tests; and
-5. only then expand to six physical and eight simulated zone slots.
+5. only then expand to six physical zone slots; retain eight-slot simulation
+   solely as historical stress evidence, not as a product capability.
 
 This authorized-module path remains a product compatibility and release gate,
 not a Phase 3 dependency. Do not retry PID-only firmware changes or guessed

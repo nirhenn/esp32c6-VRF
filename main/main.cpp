@@ -12,11 +12,16 @@
 #include "lvgl_bsp.h"
 #include "lvgl.h"
 #include "build_profile.h"
+#include "hvac_backend/backend.h"
 #include "power_bsp.h"
 #include "production_ui.h"
 #include "system_telemetry.h"
 #include "wifi_manager.h"
 #include "zigbee_probe.h"
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+#include "electra_cloud/electra_cloud.h"
+#include "electra_e2e.h"
+#endif
 #if CONFIG_APP_PROFILE_ZIGBEE_MATTER
 #include "matter_probe.h"
 #elif CONFIG_APP_PROFILE_ZIGBEE_HAP
@@ -112,7 +117,20 @@ void Brightness_Test(void *arg) {
 
 extern "C" void app_main(void)
 {
-    ESP_LOGI(TAG, "Starting profile: %s", BuildProfileName());
+    const hvac_backend::Descriptor &backend =
+        hvac_backend::SelectedBackendDescriptor();
+    const bool backend_matches_kconfig =
+        (GetHvacBackendProfile() == HvacBackendProfile::kCcm15 &&
+         backend.kind == hvac_backend::Kind::kCcm15) ||
+        (GetHvacBackendProfile() == HvacBackendProfile::kElectraCloud &&
+         backend.kind == hvac_backend::Kind::kElectraCloud);
+    if (!hvac_backend::IsValidDescriptor(backend) ||
+        !backend_matches_kconfig) {
+        ESP_LOGE(TAG, "Invalid HVAC backend composition");
+        return;
+    }
+    ESP_LOGI(TAG, "Starting profile: %s; HVAC backend: %s",
+             BuildProfileName(), backend.id);
     WifiManager &wifi = WifiManager::Instance();
     const bool pending_ota = IsPendingOtaVerification();
     Custom_PmicPortInit(&user_i2cbus,0x34);
@@ -162,6 +180,18 @@ extern "C" void app_main(void)
         return;
     }
     ProductionUi_ProtocolReady();
+#if CONFIG_APP_HVAC_BACKEND_ELECTRA_CLOUD
+    const esp_err_t electra_result = electra_cloud::Manager::Instance().Initialize();
+    if (electra_result != ESP_OK) {
+        HandleStartupFailure("Electra Cloud worker", electra_result, pending_ota);
+        return;
+    }
+    const esp_err_t e2e_result = ElectraE2e_Start();
+    if (e2e_result != ESP_OK && e2e_result != ESP_ERR_NOT_SUPPORTED) {
+        ESP_LOGE(TAG, "Electra benchmark runner failed to start: %s",
+                 esp_err_to_name(e2e_result));
+    }
+#endif
     if (pending_ota) {
         const esp_err_t validation_result =
             esp_ota_mark_app_valid_cancel_rollback();

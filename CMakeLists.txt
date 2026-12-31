@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Backend implementations are build-time exclusive. ESP-IDF otherwise
+# discovers every project component even when no application target requires
+# it, so explicitly remove the CCM implementation from Electra images.
+if("$ENV{APP_HVAC_BACKEND}" STREQUAL "electra-cloud")
+    set(EXCLUDE_COMPONENTS ccm15)
+elseif(NOT "$ENV{APP_HVAC_BACKEND}" STREQUAL "ccm15")
+    message(FATAL_ERROR
+        "APP_HVAC_BACKEND must select exactly one of ccm15 or electra-cloud")
+endif()
+
 if("$ENV{APP_PROTOCOL_PROFILE}" STREQUAL "zigbee-matter")
     if(NOT DEFINED ENV{ESP_MATTER_PATH})
         message(FATAL_ERROR "ESP_MATTER_PATH is required for zigbee-matter")

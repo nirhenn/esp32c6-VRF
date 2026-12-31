@@ -15,6 +15,34 @@ require_text() {
 
 cmake_file="$PROJECT_ROOT/main/CMakeLists.txt"
 main_file="$PROJECT_ROOT/main/main.cpp"
+backend_cmake="$PROJECT_ROOT/components/hvac_backend/CMakeLists.txt"
+
+require_text "$PROJECT_ROOT/main/Kconfig.projbuild" \
+    'choice APP_HVAC_BACKEND' \
+    "HVAC backend selection must be an explicit Kconfig choice"
+require_text "$PROJECT_ROOT/main/Kconfig.projbuild" \
+    'config APP_HVAC_BACKEND_ELECTRA_CLOUD' \
+    "Electra Cloud must have a dedicated Kconfig selection"
+require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
+    'export APP_HVAC_BACKEND="$BACKEND"' \
+    "builds must export their selected HVAC backend"
+require_text "$PROJECT_ROOT/scripts/build-profile.sh" \
+    'build/$PROFILE-$BACKEND' \
+    "profile/backend combinations must use isolated build directories"
+require_text "$backend_cmake" \
+    'set(selected_backend_source "ccm15_backend.cpp")' \
+    "CCM builds must link only the CCM backend identity"
+require_text "$backend_cmake" \
+    'set(selected_backend_source "electra_cloud_backend.cpp")' \
+    "Electra builds must link only the Electra backend identity"
+require_text "$backend_cmake" \
+    'message(FATAL_ERROR' \
+    "missing or invalid backend selections must fail configuration"
+require_text "$PROJECT_ROOT/CMakeLists.txt" \
+    'set(EXCLUDE_COMPONENTS ccm15)' \
+    "Electra images must exclude the complete CCM implementation component"
+require_text "$main_file" 'hvac_backend::SelectedBackendDescriptor()' \
+    "firmware identity must report the selected backend"
 
 require_text "$cmake_file" '"zigbee_probe.cpp"' \
     "Zigbee source must be included in every profile"

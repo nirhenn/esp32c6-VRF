@@ -379,7 +379,7 @@ Six places where the canvas departs from the current spec. Each needs a decision
 
 | # | Topic | Spec today | Canvas proposal | Decision needed |
 | --- | --- | --- | --- | --- |
-| 1 | Zone limit | 8 enabled zones (DDD §6, ZoneRegistry; Electra plan §6 also says 8) | 10 zones, 3 dashboard pages | Raise the limit in DDD, Zigbee endpoint plan, NVS layout and Electra plan, or design for 8 |
+| 1 | Zone limit | Six enabled zones | 10 zones, 3 dashboard pages | Superseded proposal: retain six zones on two dashboard pages and reject a seventh |
 | 2 | Display Off | Default dims and never turns fully off (§8) | Active → Dim at 30 s → Off at 1 min, user-adjustable | Accept Off as default and confirm the CST92xx can wake the panel from sleep |
 | 3 | Wake destination | Not specified | Last screen if Off under 5 min, else Home | Confirm the 5-minute rule |
 | 4 | Setup entry | Hidden 2 s press on the status area | Visible Setup button labelled *Hold 2 s* | Keep the button, or return to the hidden press |

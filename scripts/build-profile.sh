@@ -7,16 +7,25 @@ PROFILE=${1:-}
 case "$PROFILE" in
     zigbee-matter|zigbee-hap|zigbee-probe) ;;
     *)
-        echo "Usage: $0 {zigbee-matter|zigbee-hap|zigbee-probe} [idf.py arguments]" >&2
+        echo "Usage: $0 {zigbee-matter|zigbee-hap|zigbee-probe} [ccm15|electra-cloud] [idf.py arguments]" >&2
         exit 2
         ;;
 esac
 shift
+
+BACKEND=ccm15
+case "${1:-}" in
+    ccm15|electra-cloud)
+        BACKEND=$1
+        shift
+        ;;
+esac
 if [ "$#" -eq 0 ]; then
     set -- build
 fi
 
 export APP_PROTOCOL_PROFILE="$PROFILE"
+export APP_HVAC_BACKEND="$BACKEND"
 case "$PROFILE" in
     zigbee-matter)
         ESP_MATTER_PATH=${ESP_MATTER_PATH:-"$PROJECT_ROOT/.toolchains/esp-matter-v1.5"}
@@ -57,12 +66,12 @@ case "$PROFILE" in
         ;;
 esac
 
-BUILD_DIR="$PROJECT_ROOT/build/$PROFILE"
+BUILD_DIR="$PROJECT_ROOT/build/$PROFILE-$BACKEND"
 LOCAL_WIFI_DEFAULTS="$BUILD_DIR/sdkconfig.local.defaults"
 "$PROJECT_ROOT/scripts/sync-local-wifi-config.sh" \
     "$PROJECT_ROOT/sdkconfig" "$LOCAL_WIFI_DEFAULTS" "$BUILD_DIR/sdkconfig"
 "$PROJECT_ROOT/scripts/sync-ui-build-config.sh" "$BUILD_DIR/sdkconfig"
-DEFAULTS="$PROJECT_ROOT/sdkconfig.defaults;$PROJECT_ROOT/profiles/$PROFILE/sdkconfig.defaults"
+DEFAULTS="$PROJECT_ROOT/sdkconfig.defaults;$PROJECT_ROOT/profiles/$PROFILE/sdkconfig.defaults;$PROJECT_ROOT/backends/$BACKEND/sdkconfig.defaults"
 if [ -f "$LOCAL_WIFI_DEFAULTS" ]; then
     DEFAULTS="$DEFAULTS;$LOCAL_WIFI_DEFAULTS"
 fi

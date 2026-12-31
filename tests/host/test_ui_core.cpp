@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "ui_core/ui_action_queue.h"
+#include "ui_core/display_idle.h"
 #include "ui_core/ui_model.h"
 #include "ui_core/setup_flow.h"
 
@@ -44,7 +45,7 @@ void VerifyPopulationsAndPages()
         snapshots[index] = Snapshot(index);
     }
 
-    for (const std::size_t count : {0U, 1U, 4U, 6U, 8U}) {
+    for (const std::size_t count : {0U, 1U, 4U, 6U}) {
         UiModel model{};
         assert(BuildZoneModels(snapshots.data(), count, &model) ==
                UiModelStatus::kOk);
@@ -206,6 +207,21 @@ void VerifyActionValidation()
     reset.zone_id = 9;
     assert(IsValidAction(reset));
 
+    UiAction electra_device{};
+    electra_device.type = UiActionType::kElectraToggleDevice;
+    electra_device.value = 0;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 19;
+    assert(IsValidAction(electra_device));
+    electra_device.value = 20;
+    assert(!IsValidAction(electra_device));
+    electra_device.value = -1;
+    assert(!IsValidAction(electra_device));
+
+    UiAction electra_exit{};
+    electra_exit.type = UiActionType::kElectraExit;
+    assert(IsValidAction(electra_exit));
+
     UiAction unknown{};
     unknown.type = static_cast<UiActionType>(255);
     assert(!IsValidAction(unknown));
@@ -234,6 +250,19 @@ void VerifyChangeMasks()
            UiModelStatus::kOk);
     changes = CalculateChangeMask(before, after);
     assert((changes & kUiChangeZones) != 0);
+}
+
+void VerifyDisplayIdlePowerStates()
+{
+    assert(DisplayPowerStateForIdle(-1) == DisplayPowerState::kActive);
+    assert(DisplayPowerStateForIdle(kDisplayDimAfterUs - 1) ==
+           DisplayPowerState::kActive);
+    assert(DisplayPowerStateForIdle(kDisplayDimAfterUs) ==
+           DisplayPowerState::kDim);
+    assert(DisplayPowerStateForIdle(kDisplayOffAfterUs - 1) ==
+           DisplayPowerState::kDim);
+    assert(DisplayPowerStateForIdle(kDisplayOffAfterUs) ==
+           DisplayPowerState::kOff);
 }
 
 void VerifyRestartSafeSetupFlow()
@@ -279,6 +308,7 @@ int main()
     VerifyTypedQueue();
     VerifyActionValidation();
     VerifyChangeMasks();
+    VerifyDisplayIdlePowerStates();
     VerifyRestartSafeSetupFlow();
     std::puts("ui_core tests passed");
     return 0;

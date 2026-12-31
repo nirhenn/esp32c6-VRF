@@ -1,7 +1,15 @@
 # Electra Smart cloud backend support plan
 
-Status: **proposed; not implemented**
+Status: **implementation started; E1 boundary and build isolation in progress**
 Recorded: **2026-12-06**
+
+Implementation update (2026-12-14): the mutually exclusive Kconfig/build axis,
+backend-neutral boundary, selected-backend identity, isolated build directory,
+and complete CCM component exclusion are implemented on the Phase 6 branch.
+The `zigbee-probe / electra-cloud` image builds successfully and identifies
+itself as cloud-dependent. No Electra authentication, production API traffic,
+credential persistence, inventory, or commands are implemented by this E1
+slice; those remain behind the attended E2/E3 gates.
 
 This plan defines an optional Electra Smart HVAC backend for the ESP32-C6 VRF
 bridge. It supplements the canonical
@@ -48,6 +56,22 @@ properties:
 The UI and ecosystem transports must expose the selected backend honestly.
 Electra Cloud must never be described as local control or as a direct
 connection to the air conditioner's LAN address.
+
+### 2.1 Development and production-account policy
+
+Development may target the production Electra Smart service because no
+equivalent development environment is available. Every live authentication is
+an explicit, attended, manual opt-in: the firmware must not initiate OTP login
+from CI, an unattended test, or compiled developer credentials. The owner
+enters the registered phone number and OTP at test time.
+
+The current validation account is expected to enumerate three AC units. Tests
+must verify three distinct stable device identities and prevent cross-device
+commands; this expected count is not a credential and does not replace bounded
+handling of other valid inventory sizes. Phone numbers, OTPs, IMEIs, tokens,
+SIDs, device IDs, and unsanitized production responses remain local and must
+not be committed, attached to issues, or written to ordinary logs. Deterministic
+host and CI tests use reviewed, sanitized fixtures or an injected transport.
 
 ## 3. Build composition
 
@@ -146,6 +170,14 @@ The client must:
 - redact phone numbers, tokens, SIDs, OTPs, and complete payloads from logs;
 - preserve unknown `OPER` fields received from the device.
 
+The C++ port is pinned to upstream `pyElectra` revision
+`2a9fa77bd4a0043755d30b2a76c8bb2cd430b2ed` (reviewed 2026-12-14). It ports
+authentication, SID, inventory, telemetry and whole-`OPER` command behavior
+into `components/electra_cloud`; Python is not embedded in the firmware.
+Device records tolerate a missing `deviceToken`, and temperature fields accept
+both normalized and x256 representations, matching the reviewed upstream
+compatibility behavior.
+
 The reference example disables TLS certificate verification. The firmware
 must not reproduce that behavior. Certificate-validation failure is a hard
 connectivity failure and must not trigger an insecure retry.
@@ -159,7 +191,8 @@ First-time Electra setup is an explicit touchscreen flow:
 3. Generate one stable client IMEI and request an SMS OTP.
 4. Collect and validate the OTP.
 5. Store the returned token and stable IMEI in encrypted application NVS.
-6. Fetch the account inventory and let the user select up to eight devices.
+6. Fetch the account inventory and let the user select up to six devices. The
+   current production-account validation expects three AC units.
 7. Persist selected device IDs, names, and stable zone assignments.
 
 The phone number and OTP are ephemeral unless the API proves the phone number
@@ -303,8 +336,15 @@ composition tests reject both/neither backend; existing zone-core tests pass.
   telemetry decoding, staleness, and redacted diagnostics.
 - Use injected transport fixtures for deterministic host tests.
 
-Gate: a live account can enumerate the intended device and poll it for at
-least one hour without a lockout, leak, reset, or optimistic state update.
+Gate: after an explicit attended login, the production account enumerates the
+expected three AC units with distinct stable identities and polls them for at
+least one hour without a lockout, leak, reset, secret exposure, or optimistic
+state update.
+
+Implementation status (2026-12-14): the C++ verified-HTTPS client, bounded
+16 KiB response handling, token/SID exchange, A/C-only inventory, telemetry
+decoder and 60-second polling worker are implemented and build successfully.
+The attended production-account and one-hour polling gate remains open.
 
 ### E3 - touchscreen provisioning
 
@@ -313,6 +353,12 @@ least one hour without a lockout, leak, reset, or optimistic state update.
 
 Gate: fresh setup, reboot, token reuse, invalid OTP, expired token, account
 lockout, and scoped reset behave correctly without logging secrets.
+
+Implementation status (2026-12-14): phone entry, SMS request, OTP entry,
+60-second resend guard, discovery, six-device selection, encrypted-NVS
+persistence, failure recovery, Back/Cancel and three-second Electra-only reset
+are implemented. Phone and OTP buffers are erased after enqueue and never
+enter the shared UI model or logs. Live owner-attended validation remains open.
 
 ### E4 - commands and confirmation
 
@@ -324,6 +370,21 @@ lockout, and scoped reset behave correctly without logging secrets.
 Gate: repeated local UI and ecosystem commands plus app/remote-originated
 changes converge without wrong-zone writes or false confirmation.
 
+Implementation status (2026-12-14): power, mode, fan and whole-degree
+setpoint writes preserve unknown `OPER` fields, serialize on the cloud worker,
+wait for the upstream settle interval, and report success only after fresh
+telemetry. The live three-device non-crossing command gate remains open.
+
+Attended hardware evidence (2026-12-16): a development-only, one-shot test
+injected the same typed actions used by the touchscreen into one uniquely
+selected zone. Auto On and Power Off both passed without a retry or a
+cross-zone write. Auto was confirmed in 7.09 seconds and Off in 7.32 seconds.
+The local UI-to-worker queue contribution was approximately 100 ms; cloud
+acceptance took 1.33--1.37 seconds, and authoritative telemetry changed on the
+second bounded readback. This also verified that a pre-command matching cloud
+snapshot is not accepted as proof of physical execution. The remaining live
+three-device non-crossing matrix is still open.
+
 ### E5 - system and resource validation
 
 - Run Wi-Fi/cloud/UI/Zigbee and Matter or HAP concurrently.
@@ -333,6 +394,24 @@ changes converge without wrong-zone writes or false confirmation.
 
 Gate: every selected product profile maintains its documented memory margin,
 survives the soak interval, and remains controllable after bounded recovery.
+
+Initial hardware evidence (2026-12-14): the `zigbee-probe/electra-cloud`
+image booted on the ESP32-C6-Touch-AMOLED-2.16, restored the development Wi-Fi
+connection, obtained DHCP, initialized the wallpaper UI, and registered six
+Zigbee endpoints. An initial stack-protection reset was traced to the bounded
+Electra snapshot and initial LVGL construction sharing the 3584-byte ESP-IDF
+main-task stack. The six-zone snapshot was moved to static storage and the
+Electra backend alone now selects an 8192-byte main stack. The corrected image
+ran for the observed 62-second boot check with a 2444-byte main-stack reserve,
+healthy watchdog, stable heap minimum of 93064 bytes, and no reboot. This is
+boot validation only; the attended login, 30-minute coexistence soak, one-hour
+poll, outage recovery, and OTA gates remain open.
+
+The 2026-12-16 command test remained stable for a 180-second observation:
+watchdog health stayed good, no panic or reboot occurred, free heap recovered
+to approximately 99 KB, and the observed minimum was 53,216 bytes during the
+two HTTPS command/readback sequences. This is historical evidence only; the
+final 30-command same-strategy run and separate recovery scenario remain open.
 
 ### E6 - release decision
 
@@ -351,7 +430,8 @@ Electra Smart support is complete only when:
 - an Electra image contains no CCM client and a CCM image contains no Electra
   client;
 - first-time OTP provisioning and post-reboot token reuse succeed;
-- up to eight selected account devices receive stable, non-crossing zones;
+- up to six selected account devices receive stable, non-crossing zones, and
+  the attended production-account gate discovers the expected three AC units;
 - supported controls work and are reported only after telemetry confirmation;
 - whole-degree setpoint and per-device capability limits reach every UI and
   ecosystem transport;
