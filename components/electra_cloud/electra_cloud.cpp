@@ -18,6 +18,10 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "electra_cloud/adaptive_confirmation.h"
+#if !CONFIG_APP_ELECTRA_PERSISTENT_HTTP
+#error "Stage D requires persistent Electra HTTPS"
+#endif
 #include "electra_cloud/http_transport.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -39,6 +43,9 @@ constexpr int64_t kSidRetryDelayUs = 5LL * 60 * 1000 * 1000;
 constexpr int64_t kOtpRetryDelayUs = 60LL * 1000 * 1000;
 
 enum class CommandType : uint8_t {
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+    kRecovery,
+#endif
     kResume,
     kRequestOtp,
     kSubmitOtp,
@@ -237,6 +244,8 @@ class EspHttpBackend final : public HttpTransportBackend {
 public:
     bool IsInitialized() const override { return client_ != nullptr; }
 
+    uint32_t body_writes = 0;  // Worker-owned, sampled around SEND_COMMAND only.
+
     int32_t Initialize(HttpRequestTiming *timing) override
     {
         esp_http_client_config_t config{};
@@ -285,6 +294,7 @@ public:
         }
         if (result == ESP_OK) {
             const int64_t write_started_us = esp_timer_get_time();
+            ++body_writes;
             const int written = esp_http_client_write(
                 client_, payload, payload_size);
             timing->write_ms = ElapsedMs(write_started_us);
@@ -686,7 +696,8 @@ esp_err_t FetchTelemetry(Session *session, Device *device,
         cJSON_Delete(diag_root);
     }
     const int time_delta = data == nullptr ? 61 : JsonInteger(data, "timeDelta", 61);
-    device->online = time_delta <= 60;
+    device->age_seconds = time_delta;
+    device->online = time_delta >= 0 && time_delta <= 60;
     device->telemetry_valid = true;
     device->telemetry_updated_us = static_cast<uint64_t>(esp_timer_get_time());
     device->updating = false;
@@ -766,6 +777,48 @@ bool CommandConfirmed(const Device &device, CommandType type, int16_t value)
             return false;
     }
 }
+
+void WaitUntil(int64_t due)
+{
+    for (;;) {
+        const auto remaining = due - esp_timer_get_time();
+        if (remaining <= 0) return;
+        vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS((remaining + 999) / 1000)));
+    }
+}
+
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+bool Connected()
+{
+    wifi_ap_record_t ap{};
+    return esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+}
+
+bool RunRecovery(Session *session, Device device)
+{
+    std::string operation;
+    for (unsigned step = 0; step < 4; ++step) {
+        if (step == 1) ESP_LOGI(kTag, "RECOVERY_WINDOW_DISABLE_WIFI");
+        if (step == 2) ESP_LOGI(kTag, "RECOVERY_WINDOW_RESTORE_WIFI");
+        const int64_t deadline = esp_timer_get_time() + 45000000;
+        while (Connected() != (step != 1)) {
+            if (esp_timer_get_time() >= deadline) return false;
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
+        const auto before = session->transport;
+        HttpRequestTiming timing{};
+        const auto status = FetchTelemetry(session, &device, &operation, &timing);
+        const auto delta = Difference(session->transport, before);
+        ESP_LOGI(kTag, "RECOVERY step=%u ms=%u requests=%u connections=%u reconnects=%u reuses=%u",
+                 step, timing.total_ms, delta.request_count, delta.connection_count,
+                 delta.reconnect_count, delta.reuse_count);
+        if (!RecoveryReadValid(step, Connected(), status == ESP_OK, delta.request_count,
+                               delta.connection_count, delta.reconnect_count, delta.reuse_count) ||
+            (step == 1 && !timing.transport_failed)) return false;
+    }
+    return true;
+}
+#endif
 
 const char *ErrorMessage(esp_err_t error)
 {
@@ -1000,6 +1053,16 @@ esp_err_t Manager::ResetAccount()
     return xQueueSend(static_cast<QueueHandle_t>(queue_), &command, 0) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+esp_err_t Manager::QueueRecovery()
+{
+    Command command{};
+    command.type = CommandType::kRecovery;
+    return queue_ && xQueueSend(static_cast<QueueHandle_t>(queue_), &command, 0) == pdTRUE
+        ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+#endif
+
 Snapshot Manager::GetSnapshot() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -1029,6 +1092,7 @@ void Manager::Worker()
     session.network_loss = &network_loss_;
     std::array<std::string, kMaximumDevices> operations{};
     Command command{};
+    int64_t next_write = 0;
     uint32_t command_sequence = 0;
     while (true) {
         if (xQueueReceive(static_cast<QueueHandle_t>(queue_), &command,
@@ -1069,6 +1133,21 @@ void Manager::Worker()
                      result == ESP_OK ? "Electra account removed; Wi-Fi and ecosystems retained" : "Could not erase Electra account");
             continue;
         }
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+        if (command.type == CommandType::kRecovery) {
+            const auto snapshot = GetSnapshot();
+            bool ok = false;
+            if (snapshot.state == ProvisioningState::kReady && session.sid[0]) {
+                for (size_t i = 0; i < snapshot.device_count; ++i) {
+                    if (!snapshot.devices[i].selected) continue;
+                    ok = RunRecovery(&session, snapshot.devices[i]);
+                    break;
+                }
+            }
+            ESP_LOGI(kTag, "RECOVERY result=%s", ok ? "PASS" : "FAIL");
+            continue;
+        }
+#endif
         if (command.type == CommandType::kSetPower ||
             command.type == CommandType::kSetMode ||
             command.type == CommandType::kSetFan ||
@@ -1130,10 +1209,14 @@ void Manager::Worker()
                 (esp_timer_get_time() - validate_started_us) / 1000);
             bool cloud_acknowledged = false;
             if (result == ESP_OK) {
+                WaitUntil(next_write);
                 const int64_t send_started_us = esp_timer_get_time();
+                const auto writes_before = http_backend.body_writes;
                 result = SendOperation(&session, updated.devices[index],
                                        &operations[index], command.type,
                                        command.value, &timing.command_http);
+                next_write = esp_timer_get_time() + 2000000;
+                timing.writes = http_backend.body_writes - writes_before;
                 timing.cloud_ack_ms = static_cast<uint32_t>(
                     (esp_timer_get_time() - send_started_us) / 1000);
                 cloud_acknowledged = result == ESP_OK;
@@ -1142,26 +1225,38 @@ void Manager::Worker()
                         esp_timer_get_time());
                 }
             }
-            bool confirmed = false;
-            if (cloud_acknowledged) {
-                // Keep the existing production polling schedule unchanged in
-                // D2: exactly one readback after five seconds.
-                vTaskDelay(pdMS_TO_TICKS(5000));
-                result = FetchTelemetry(&session, &updated.devices[index],
-                                        &operations[index],
-                                        &timing.readback_http[0]);
-                timing.readback_count = 1;
-                timing.readback_elapsed_ms[0] = static_cast<uint32_t>(
-                    (esp_timer_get_time() - command_started_us) / 1000);
-                confirmed = result == ESP_OK && CommandConfirmed(
-                    updated.devices[index], command.type, command.value);
+            ConfirmationSession check;
+            Device &target = updated.devices[index];
+            if (cloud_acknowledged && check.Begin(timing.cloud_acknowledged_us,
+                    CommandConfirmed(target, command.type, command.value))) {
+                while (check.result() == Result::Pending) {
+                    const auto decision = check.TakeDecision(esp_timer_get_time());
+                    if (decision == Decision::Wait) {
+                        WaitUntil(check.due());
+                        continue;
+                    }
+                    if (decision != Decision::Read) break;
+                    const unsigned i = check.count() - 1;
+                    result = FetchTelemetry(&session, &target, &operations[index],
+                                            &timing.readback_http[i]);
+                    const auto finish = esp_timer_get_time();
+                    timing.readback_count = check.count();
+                    timing.readback_elapsed_ms[i] = (finish - timing.cloud_acknowledged_us) / 1000;
+                    const auto status = result == ESP_OK ? ReadStatus::Success :
+                        result == ESP_ERR_INVALID_RESPONSE ? ReadStatus::Refused :
+                        result == ESP_ERR_WIFI_NOT_CONNECT ? ReadStatus::Disconnected :
+                        ReadStatus::Transport;
+                    check.Observe(finish, status, check.Fresh(target.age_seconds),
+                                  CommandConfirmed(target, command.type, command.value));
+                }
             }
+            const bool confirmed = check.result() == Result::Confirmed;
             updated.devices[index].updating = false;
             updated.devices[index].command_indeterminate =
                 cloud_acknowledged && !confirmed;
             timing.outcome = confirmed
                                  ? CommandOutcome::kConfirmed
-                                 : cloud_acknowledged
+                                 : check.result() == Result::Indeterminate
                                        ? CommandOutcome::kIndeterminate
                                        : CommandOutcome::kError;
             timing.completed_us = static_cast<uint64_t>(esp_timer_get_time());
@@ -1173,7 +1268,7 @@ void Manager::Worker()
                 heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
             timing.largest_block = static_cast<uint32_t>(
                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-            timing.stack_high_water = static_cast<uint32_t>(
+            timing.worker_stack_high_water = static_cast<uint32_t>(
                 uxTaskGetStackHighWaterMark(nullptr));
             timing.transport = Difference(session.transport, transport_before);
             updated.last_command_timing = timing;
@@ -1287,7 +1382,20 @@ void Manager::Worker()
         }
 
         Snapshot updated = GetSnapshot();
-        const esp_err_t result = FetchDevices(&session, &updated);
+        esp_err_t result;
+        for (unsigned attempt = 1; ; ++attempt) {
+            const auto before = session.transport;
+            result = FetchDevices(&session, &updated);
+            if (command.type != CommandType::kResume) break;
+            const auto inventory = result != ESP_OK ?
+                (session.transport.transport_failure_count != before.transport_failure_count ?
+                    Inventory::Transport : Inventory::Fatal) :
+                updated.device_count == 0 ? Inventory::Empty :
+                updated.selected_count ? Inventory::Selected : Inventory::MissingSelection;
+            const auto delay = StartupDelayMs(attempt, inventory);
+            if (!delay) break;
+            vTaskDelay(pdMS_TO_TICKS(delay));
+        }
         if (result != ESP_OK) {
             SetState(result == ESP_ERR_INVALID_STATE ? ProvisioningState::kLockedOut : ProvisioningState::kFailed,
                      ErrorMessage(result));

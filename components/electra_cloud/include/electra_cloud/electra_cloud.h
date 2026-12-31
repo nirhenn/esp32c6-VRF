@@ -39,6 +39,7 @@ struct Device {
     bool power = false;
     bool updating = false;
     bool command_indeterminate = false;
+    int age_seconds = -1;
     uint64_t telemetry_updated_us = 0;
     int16_t room_temperature_centi_c = 0;
     int16_t setpoint_centi_c = 2200;
@@ -85,6 +86,9 @@ public:
                           const char *expected_device_id = nullptr);
     esp_err_t CancelProvisioning();
     esp_err_t ResetAccount();
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+    esp_err_t QueueRecovery();
+#endif
     void NotifyNetworkLost();
     Snapshot GetSnapshot() const;
 

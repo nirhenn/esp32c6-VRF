@@ -61,7 +61,25 @@ config APP_TELEMETRY_INTERVAL_SECONDS
     range 5 3600
     default 30
 
+config APP_ELECTRA_PERSISTENT_HTTP
+    bool "Require persistent HTTPS during Stage D acceptance"
+    depends on APP_HVAC_BACKEND_ELECTRA_CLOUD
+    default y
+
+config APP_ELECTRA_RECOVERY_PROBE
+    bool "Arm attended Electra read-only recovery"
+    depends on APP_HVAC_BACKEND_ELECTRA_CLOUD && !APP_RELEASE_BUILD
+    depends on NVS_ENCRYPTION && NVS_SEC_KEY_PROTECT_USING_HMAC
+    default n
+
+config APP_ELECTRA_RECOVERY_RUN_ID
+    int "Separate one-shot recovery run ID"
+    depends on APP_ELECTRA_RECOVERY_PROBE
+    range 1 2147483647
+    default 1
+
 config APP_ELECTRA_E2E_TEST
+    depends on !APP_ELECTRA_RECOVERY_PROBE
     bool "Development-only one-shot Electra UI end-to-end test"
     depends on APP_HVAC_BACKEND_ELECTRA_CLOUD && !APP_RELEASE_BUILD
     depends on NVS_ENCRYPTION && NVS_SEC_KEY_PROTECT_USING_HMAC

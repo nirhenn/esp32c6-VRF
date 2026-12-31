@@ -174,15 +174,27 @@ not an alternate promotion candidate. Issue `#39` remains open until the final
 
 ### Stage D — adaptive telemetry readback (`#40`)
 
-Open implementation only after Stage C evidence is accepted. Derive bounded
-intervals from the observed distribution. Change telemetry reads only—not the
-HVAC write. Enforce a minimum interval, request cap, total deadline, serialized
-account budget, and backoff on service/transport failure.
+D3 schedules at most four reads at 1, 3.5, 7.5 and 12 seconds after
+acknowledgement, with 1.5 seconds between starts. A response after 15 seconds
+cannot confirm. An in-flight HTTP call may finish later. Freshness assumes
+whole-second timeDelta and conservatively uses request start. A matching
+baseline requires a fresh departure and return. Failures after acknowledgement
+are indeterminate. Writes are never repeated by confirmation.
 
-Gate: fixture/fault evidence and attended hardware evidence show a material
-median or p90 improvement without more failures, indeterminate outcomes,
-service load, or unsafe device behavior. Otherwise retain the existing
-single readback five seconds after acknowledgement.
+Run `./scripts/test-electra-stage-d.sh` for the strict and sanitized host gate.
+Saved inventory retries only transport failures and missing selections after
+1 and 2 seconds. Empty accounts complete immediately.
+
+Keep APP_ELECTRA_PERSISTENT_HTTP enabled until attended acceptance. For the
+separate recovery build enable APP_ELECTRA_RECOVERY_PROBE in development with
+a new APP_ELECTRA_RECOVERY_RUN_ID. This excludes the HVAC matrix. After the
+baseline read, follow RECOVERY_WINDOW_DISABLE_WIFI and RECOVERY_WINDOW_RESTORE_WIFI
+within 45 seconds each. The worker checks one failed request, one reconnect
+and one reuse. Remain present throughout. Never commit raw logs.
+
+Issue #40 remains open for 30 consecutive confirmations, real recovery,
+resource measurements and latency comparison. Revert D3 to restore D2 polling
+if the attended gate fails.
 
 ### Stage E — responsive per-zone UI (`#41`)
 
