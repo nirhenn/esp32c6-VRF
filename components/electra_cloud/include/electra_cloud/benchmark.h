@@ -41,7 +41,9 @@ struct CommandTiming {
     uint32_t free_heap = 0;
     uint32_t minimum_heap = 0;
     uint32_t largest_block = 0;
-    uint32_t stack_high_water = 0;
+    uint32_t worker_stack_high_water = 0;
+    uint32_t runner_stack_high_water = 0;
+    uint32_t writes = 0;
     TransportCounters transport{};
     int32_t reset_reason = 0;
     bool watchdog_enabled = false;
@@ -62,7 +64,9 @@ struct BenchmarkSummary {
     uint32_t maximum_total_ms = 0;
     uint32_t minimum_heap = 0;
     uint32_t minimum_largest_block = 0;
-    uint32_t minimum_stack_high_water = 0;
+    uint32_t writes = 0;
+    uint32_t minimum_runner_stack_high_water = 0;
+    uint32_t minimum_worker_stack_high_water = 0;
 };
 
 const char *CommandOutcomeName(CommandOutcome outcome);

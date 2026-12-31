@@ -57,13 +57,16 @@ BenchmarkSummary SummarizeBenchmark(const CommandTiming *samples,
 
     summary.minimum_heap = std::numeric_limits<uint32_t>::max();
     summary.minimum_largest_block = std::numeric_limits<uint32_t>::max();
-    summary.minimum_stack_high_water = std::numeric_limits<uint32_t>::max();
+    summary.minimum_worker_stack_high_water = std::numeric_limits<uint32_t>::max();
     std::array<uint32_t, kMaximumBenchmarkSamples> queue_values{};
     std::array<uint32_t, kMaximumBenchmarkSamples> ack_values{};
     std::array<uint32_t, kMaximumBenchmarkSamples> total_values{};
     std::size_t confirmed = 0;
     for (std::size_t index = 0; index < bounded_count; ++index) {
         const CommandTiming &sample = samples[index];
+        summary.writes += sample.writes;
+        summary.minimum_runner_stack_high_water = index == 0 ? sample.runner_stack_high_water :
+            std::min(summary.minimum_runner_stack_high_water, sample.runner_stack_high_water);
         AddTransport(&summary.transport, sample.transport);
         if (sample.watchdog_enabled && !sample.watchdog_healthy) {
             ++summary.watchdog_unhealthy_count;
@@ -72,8 +75,8 @@ BenchmarkSummary SummarizeBenchmark(const CommandTiming *samples,
                                         sample.minimum_heap);
         summary.minimum_largest_block = std::min(
             summary.minimum_largest_block, sample.largest_block);
-        summary.minimum_stack_high_water = std::min(
-            summary.minimum_stack_high_water, sample.stack_high_water);
+        summary.minimum_worker_stack_high_water = std::min(
+            summary.minimum_worker_stack_high_water, sample.worker_stack_high_water);
         if (sample.outcome == CommandOutcome::kConfirmed) {
             ++summary.confirmed_count;
             queue_values[confirmed] = sample.queue_ms;

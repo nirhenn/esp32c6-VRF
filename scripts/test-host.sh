@@ -190,3 +190,5 @@ ${CXX:-c++} -std=c++17 -pthread -Wall -Wextra -Werror \
 "$PROJECT_ROOT/scripts/test-ccm15-simulator.sh"
 "$PROJECT_ROOT/scripts/test-profile-composition.sh"
 echo "Host tests passed"
+
+"$PROJECT_ROOT/scripts/test-electra-stage-d.sh"

@@ -21,7 +21,9 @@ CommandTiming Sample(uint32_t total_ms, CommandOutcome outcome,
     sample.transport.request_count = 2;
     sample.minimum_heap = heap;
     sample.largest_block = heap / 2;
-    sample.stack_high_water = stack;
+    sample.writes = 1;
+    sample.runner_stack_high_water = stack + 1;
+    sample.worker_stack_high_water = stack;
     sample.watchdog_enabled = true;
     sample.watchdog_healthy = true;
     return sample;
@@ -82,7 +84,9 @@ void TestSummary()
     assert(summary.median_cloud_ack_ms == 1004);
     assert(summary.minimum_heap == 50000);
     assert(summary.minimum_largest_block == 25000);
-    assert(summary.minimum_stack_high_water == 100);
+    assert(summary.minimum_runner_stack_high_water == 101);
+    assert(summary.writes == summary.sample_count);
+    assert(summary.minimum_worker_stack_high_water == 100);
     assert(summary.transport.request_count == 20);
     assert(summary.transport.reuse_count == 3);
     assert(summary.transport.reconnect_count == 1);

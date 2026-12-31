@@ -1,6 +1,6 @@
 #include "electra_e2e.h"
 
-#if CONFIG_APP_ELECTRA_E2E_TEST
+#if CONFIG_APP_ELECTRA_E2E_TEST || CONFIG_APP_ELECTRA_RECOVERY_PROBE
 
 #include <algorithm>
 #include <cstddef>
@@ -25,12 +25,17 @@ namespace {
 
 constexpr char kTag[] = "electra_e2e";
 constexpr char kNamespace[] = "dev_e2e";
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+constexpr char kRunKey[] = "recovery_run";
+#else
 constexpr char kRunKey[] = "electra_run";
+#endif
 constexpr int64_t kReadyTimeoutUs = 120LL * 1000 * 1000;
 constexpr int64_t kCommandTimeoutUs = 45LL * 1000 * 1000;
 constexpr int64_t kMaximumTelemetryAgeUs = 75LL * 1000 * 1000;
 constexpr uint32_t kCaptureAttachDelayMs = 30000;
 
+#if CONFIG_APP_ELECTRA_E2E_TEST
 static_assert(sizeof(CONFIG_APP_ELECTRA_E2E_TARGET_NAME) > 1,
               "armed Electra benchmark requires a non-empty local target");
 static_assert(CONFIG_APP_ELECTRA_E2E_RUN_ID > 0,
@@ -42,7 +47,7 @@ static_assert(CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC,
 
 const char *BenchmarkVariant()
 {
-    return "production_persistent_https_fixed_5s_readback";
+    return "production_persistent_https_adaptive_readback";
 }
 
 uint64_t ZoneIdentity(const char *id)
@@ -146,12 +151,12 @@ void CaptureRuntimeEvidence(electra_cloud::CommandTiming *sample)
         heap_caps_get_free_size(MALLOC_CAP_8BIT));
     sample->minimum_heap = static_cast<uint32_t>(
         heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
-    sample->largest_block = static_cast<uint32_t>(
+    const auto block = static_cast<uint32_t>(
         heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    sample->largest_block = sample->completed_us ? std::min(block, sample->largest_block) : block;
     const uint32_t runner_stack = static_cast<uint32_t>(
         uxTaskGetStackHighWaterMark(nullptr));
-    sample->stack_high_water = sample->stack_high_water == 0
-        ? runner_stack : std::min(sample->stack_high_water, runner_stack);
+    sample->runner_stack_high_water = runner_stack;
     const SystemTelemetrySnapshot system = SystemTelemetry_GetLatest();
     sample->reset_reason = system.reset_reason;
     sample->watchdog_enabled = system.task_watchdog_enabled;
@@ -206,9 +211,10 @@ bool WaitForCompletion(uint64_t expected_zone_id,
             CaptureRuntimeEvidence(sample);
             const bool passed =
                 sample->outcome == electra_cloud::CommandOutcome::kConfirmed &&
+                sample->writes == 1 &&
                 RequestedStateMatches(device, type, value);
             ESP_LOGI(kTag,
-                     "ELECTRA_BENCHMARK_SAMPLE variant=%s run=%d step=%s outcome=%s queue_ms=%u validate_ms=%u ack_ms=%u readbacks=%u total_ms=%u requests=%u connections=%u reuses=%u reconnects=%u local_failures=%u transport_failures=%u response_rejections=%u free_heap=%u min_heap=%u largest_block=%u stack_hwm=%u watchdog=%s reset_reason=%d",
+                     "ELECTRA_BENCHMARK_SAMPLE variant=%s run=%d step=%s outcome=%s queue_ms=%u validate_ms=%u ack_ms=%u readbacks=%u total_ms=%u requests=%u connections=%u reuses=%u reconnects=%u local_failures=%u transport_failures=%u response_rejections=%u free_heap=%u min_heap=%u largest_block=%u worker_stack_hwm=%u runner_stack_hwm=%u writes=%u watchdog=%s reset_reason=%d",
                      BenchmarkVariant(), CONFIG_APP_ELECTRA_E2E_RUN_ID, step,
                      electra_cloud::CommandOutcomeName(sample->outcome),
                      sample->queue_ms, sample->validate_ms,
@@ -222,7 +228,8 @@ bool WaitForCompletion(uint64_t expected_zone_id,
                      sample->transport.transport_failure_count,
                      sample->transport.response_rejection_count,
                      sample->free_heap, sample->minimum_heap,
-                     sample->largest_block, sample->stack_high_water,
+                     sample->largest_block, sample->worker_stack_high_water,
+                     sample->runner_stack_high_water, sample->writes,
                      sample->watchdog_enabled
                          ? (sample->watchdog_healthy ? "healthy" : "unhealthy")
                          : "disabled",
@@ -235,6 +242,8 @@ bool WaitForCompletion(uint64_t expected_zone_id,
                 char request[16] = {};
                 std::snprintf(request, sizeof(request), "readback_%u",
                               static_cast<unsigned>(readback + 1));
+                ESP_LOGI(kTag, "READBACK step=%s request=%s elapsed_after_ack_ms=%u",
+                         step, request, sample->readback_elapsed_ms[readback]);
                 LogHttpTiming(step, request, sample->readback_http[readback]);
             }
             return passed;
@@ -248,6 +257,8 @@ bool WaitForCompletion(uint64_t expected_zone_id,
     ESP_LOGE(kTag, "ELECTRA_E2E step=%s result=TIMEOUT", step);
     return false;
 }
+
+#endif
 
 class NvsRunIdStore final : public electra_cloud::RunIdStore {
 public:
@@ -288,6 +299,27 @@ private:
     bool opened_ = false;
 };
 
+#if CONFIG_APP_ELECTRA_RECOVERY_PROBE
+void Runner(void *)
+{
+    vTaskDelay(pdMS_TO_TICKS(kCaptureAttachDelayMs));
+    auto &manager = electra_cloud::Manager::Instance();
+    const auto deadline = esp_timer_get_time() + kReadyTimeoutUs;
+    bool queued = false;
+    while (esp_timer_get_time() < deadline) {
+        if (manager.GetSnapshot().state == electra_cloud::ProvisioningState::kReady) {
+            NvsRunIdStore store;
+            queued = electra_cloud::ClaimBenchmarkRun(&store, CONFIG_APP_ELECTRA_RECOVERY_RUN_ID)
+                         == electra_cloud::RunClaimResult::kClaimed &&
+                     manager.QueueRecovery() == ESP_OK;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+    if (!queued) ESP_LOGE(kTag, "RECOVERY result=FAIL reason=preflight");
+    vTaskDelete(nullptr);
+}
+#else
 void Runner(void *)
 {
     vTaskDelay(pdMS_TO_TICKS(kCaptureAttachDelayMs));
@@ -307,9 +339,6 @@ void Runner(void *)
     constexpr std::size_t kSampleTarget =
         kConfiguredSamples % 2 == 0 ? kConfiguredSamples
                                    : kConfiguredSamples - 1;
-    auto *samples = new (std::nothrow)
-        electra_cloud::CommandTiming[kSampleTarget]{};
-    const bool allocation_succeeded = samples != nullptr;
     const electra_cloud::Snapshot initial =
         electra_cloud::Manager::Instance().GetSnapshot();
     std::size_t verified_index = initial.device_count;
@@ -325,6 +354,10 @@ void Runner(void *)
             0, initial.devices[verified_index].fan,
             initial.devices[verified_index].setpoint_centi_c,
             &preflight_command);
+    auto *samples = safe_initial_values ? new (std::nothrow)
+        electra_cloud::CommandTiming[kSampleTarget]{} : nullptr;
+    const bool allocation_succeeded = samples != nullptr;
+
     if (!allocation_succeeded || !safe_initial_values) {
         ESP_LOGE(kTag,
                  "ELECTRA_E2E result=FAIL reason=final_preflight allocation=%s target=%s values=%s",
@@ -410,6 +443,7 @@ void Runner(void *)
             injected_at_us, prior_sequence, &off_sample);
     }
 
+    vTaskDelay(pdMS_TO_TICKS(10000));
     const electra_cloud::BenchmarkSummary summary =
         electra_cloud::SummarizeBenchmark(samples, completed_samples);
     const uint32_t final_free_heap = static_cast<uint32_t>(
@@ -417,7 +451,7 @@ void Runner(void *)
     const int64_t heap_delta = static_cast<int64_t>(final_free_heap) -
                                static_cast<int64_t>(initial_free_heap);
     ESP_LOGI(kTag,
-             "ELECTRA_BENCHMARK_SUMMARY variant=%s samples=%u target=%u confirmed=%u indeterminate=%u errors=%u requests=%u connections=%u reuses=%u reconnects=%u local_failures=%u transport_failures=%u response_rejections=%u watchdog_unhealthy=%u median_queue_ms=%u median_ack_ms=%u median_total_ms=%u p90_total_ms=%u max_total_ms=%u initial_free_heap=%u final_free_heap=%u heap_delta=%lld min_heap=%u min_largest_block=%u min_stack_hwm=%u",
+             "ELECTRA_BENCHMARK_SUMMARY variant=%s samples=%u target=%u confirmed=%u indeterminate=%u errors=%u requests=%u connections=%u reuses=%u reconnects=%u local_failures=%u transport_failures=%u response_rejections=%u watchdog_unhealthy=%u median_queue_ms=%u median_ack_ms=%u median_total_ms=%u p90_total_ms=%u max_total_ms=%u initial_free_heap=%u final_free_heap=%u heap_delta=%lld min_heap=%u min_largest_block=%u min_worker_stack_hwm=%u min_runner_stack_hwm=%u writes=%u final_largest_block=%u observation_ms=10000",
              BenchmarkVariant(), static_cast<unsigned>(summary.sample_count),
              static_cast<unsigned>(kSampleTarget),
              static_cast<unsigned>(summary.confirmed_count),
@@ -436,9 +470,12 @@ void Runner(void *)
              initial_free_heap, final_free_heap,
              static_cast<long long>(heap_delta), summary.minimum_heap,
              summary.minimum_largest_block,
-             summary.minimum_stack_high_water);
+             summary.minimum_worker_stack_high_water, summary.minimum_runner_stack_high_water,
+             summary.writes, static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
     const bool clean = matrix_ok && completed_samples == kSampleTarget &&
-        summary.confirmed_count == kSampleTarget &&
+        summary.confirmed_count == kSampleTarget && summary.writes == kSampleTarget &&
+        !summary.transport.local_failure_count && !summary.transport.transport_failure_count &&
+        !summary.transport.response_rejection_count && !summary.watchdog_unhealthy_count &&
         summary.indeterminate_count == 0 && summary.error_count == 0;
     ESP_LOGI(kTag, "ELECTRA_E2E result=%s matrix=%s off=%s",
              clean && off_ok ? "PASS" : "FAIL",
@@ -451,6 +488,7 @@ void Runner(void *)
     vTaskDelete(nullptr);
 }
 
+#endif
 }  // namespace
 
 esp_err_t ElectraE2e_Start()
